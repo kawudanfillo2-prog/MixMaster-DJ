@@ -83,6 +83,12 @@ fun MixMasterApp() {
     val referenceBpmA = 120f
     val referenceBpmB = 120f
     var crossfade by remember { mutableFloatStateOf(0.5f) }
+    var cueA by remember { mutableLongStateOf(0L) }
+    var cueB by remember { mutableLongStateOf(0L) }
+    var loopStartA by remember { mutableLongStateOf(0L) }
+    var loopStartB by remember { mutableLongStateOf(0L) }
+    var loopA by remember { mutableStateOf(false) }
+    var loopB by remember { mutableStateOf(false) }
     var activeDeck by remember { mutableIntStateOf(0) }
 
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -122,6 +128,12 @@ fun MixMasterApp() {
             delay(250)
         }
     }
+    LaunchedEffect(loopA, positionA) {
+        if (loopA && durationA > 0L && positionA >= loopStartA + 4000L) playerA.seekTo(loopStartA)
+    }
+    LaunchedEffect(loopB, positionB) {
+        if (loopB && durationB > 0L && positionB >= loopStartB + 4000L) playerB.seekTo(loopStartB)
+    }
     DisposableEffect(playerA) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playingA = isPlaying }
@@ -154,6 +166,10 @@ fun MixMasterApp() {
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
+                        onSetCue = { cueA = playerA.currentPosition },
+                        onCue = { playerA.seekTo(cueA) },
+                        loopActive = loopA,
+                        onLoop = { if (loopA) loopA = false else { loopStartA = playerA.currentPosition; loopA = true } },
                         onSync = {
                             bpmA = bpmB
                             playerA.setPlaybackSpeed((bpmB / referenceBpmA).coerceIn(0.5f, 2f))
@@ -167,6 +183,10 @@ fun MixMasterApp() {
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
+                        onSetCue = { cueB = playerB.currentPosition },
+                        onCue = { playerB.seekTo(cueB) },
+                        loopActive = loopB,
+                        onLoop = { if (loopB) loopB = false else { loopStartB = playerB.currentPosition; loopB = true } },
                         onSync = {
                             bpmB = bpmA
                             playerB.setPlaybackSpeed((bpmA / referenceBpmB).coerceIn(0.5f, 2f))
@@ -229,6 +249,7 @@ private fun DeckPanel(
     label: String, title: String, bpm: Float, accent: Color, playing: Boolean,
     position: Long, duration: Long,
     onLoad: () -> Unit, onPlay: () -> Unit, onSeek: (Long) -> Unit,
+    onSetCue: () -> Unit, onCue: () -> Unit, loopActive: Boolean, onLoop: () -> Unit,
     onSync: () -> Unit, onBpm: (Float) -> Unit, modifier: Modifier = Modifier
 ) {
     Card(modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -263,6 +284,15 @@ private fun DeckPanel(
             OutlinedButton(onClick = onPlay, modifier = Modifier.fillMaxWidth()) {
                 Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null)
                 Text(if (playing) "PAUSE" else "PLAY")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick = onSetCue, modifier = Modifier.weight(1f)) { Text("SET CUE") }
+                OutlinedButton(onClick = onCue, modifier = Modifier.weight(1f)) { Text("CUE") }
+            }
+            OutlinedButton(onClick = onLoop, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (loopActive) accent else Muted)) {
+                Icon(Icons.Default.Repeat, null)
+                Text(if (loopActive) "4s LOOP ON" else "4s LOOP")
             }
         }
     }
