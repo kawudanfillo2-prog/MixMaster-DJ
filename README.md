@@ -1,24 +1,30 @@
-# MixMaster DJ — Android starter
+# MixMaster DJ — Android DJ app
 
-A Kotlin + Jetpack Compose foundation for the MixMaster DJ Android app.
+Kotlin + Jetpack Compose Android project.
 
-## Current status
-- Initial Android project structure.
-- Dark VirtualDJ-inspired two-deck interface.
-- Separate Deck A / Deck B SYNC buttons.
-- Demo BPM state: tapping A SYNC copies Deck B BPM to A; tapping B SYNC copies A BPM to B.
-- Basic mixer, crossfader control, and demo music-library rows.
+## Implemented so far
+- Dark two-deck DJ interface.
+- Separate Deck A and Deck B controls.
+- Import a local audio file into either deck using Android's document picker.
+- Independent play/pause for both decks using AndroidX Media3 ExoPlayer.
+- Basic crossfader controls the relative volume of Deck A and Deck B.
+- Manual BPM controls and independent SYNC buttons (copy the other deck's displayed BPM).
 
-## Important
-This is the **first UI prototype**, not a finished DJ application. The displayed waveform and track rows are placeholders. Real audio playback, file import, waveform decoding, beat-grid analysis, BPM/key detection, time-stretching, low-latency mixing, cue/loop, effects, and recording still need implementation and device testing.
+## Current limitations
+This is an early beta foundation, not yet a complete VirtualDJ replacement.
+- BPM is currently manual; automatic BPM/key detection is not implemented.
+- SYNC currently copies the BPM value only. It does not yet align beat phase/grid or time-stretch audio.
+- The waveform display is a visual placeholder, not decoded audio waveform data.
+- EQ knobs, jog wheel, cue, loops, hot cues, FX, sampler, video mixing and recording are not implemented yet.
+- Device testing and Gradle build verification are still required.
 
 ## Build
-Open this folder in Android Studio (JDK 17 recommended), allow Gradle sync, then run the `app` configuration on an Android device/emulator.
+Open the project in Android Studio with JDK 17 and Android SDK 35 installed. Let Gradle sync, then run the `app` configuration on an Android device or emulator.
 
-## Planned architecture
-1. Android media picker and local music library.
-2. Native low-latency audio layer (AAudio/Oboe) for two simultaneous decks.
-3. Analysis pipeline for BPM, beat positions, waveform and musical key.
-4. BEATLOCK sync: align beat phase and time-stretch one deck to the target deck's tempo.
-5. Mixer: gain, EQ, filters, crossfader, cue monitoring and meters.
-6. Performance tools: jog wheel, pitch, hot cues, loops, sampler, FX and recording.
+## Roadmap
+1. Verify dual-deck playback on real Android devices and improve audio focus/latency.
+2. Decode audio metadata and generate real waveform data.
+3. Add BPM detection and beat-grid estimation.
+4. Implement phase-aware BEATLOCK sync and tempo time-stretching.
+5. Add jog wheel, pitch bend, cue, loops, EQ/filter, FX, sampler and recording.
+6. Add video playback/mixing and a searchable local media library.
