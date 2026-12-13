@@ -1,6 +1,7 @@
 package com.mixmasterdj
 
 import android.net.Uri
+import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.delay
 
 private val Back = Color(0xFF050914)
 private val Panel = Color(0xFF101A2B)
@@ -37,6 +39,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class TrackInfo(val title: String, val durationMs: Long)
+
+private fun readTrackInfo(context: android.content.Context, uri: Uri): TrackInfo {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            ?.takeIf { it.isNotBlank() }
+            ?: (uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded audio")
+        val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull() ?: 0L
+        TrackInfo(title, duration)
+    } catch (_: Exception) {
+        TrackInfo(uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded audio", 0L)
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+private fun formatTime(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
+    return "%d:%02d".format(total / 60, total % 60)
+}
+
 @Composable
 fun MixMasterApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -44,6 +70,10 @@ fun MixMasterApp() {
     val playerB = remember { ExoPlayer.Builder(context).build() }
     var titleA by remember { mutableStateOf("Choose a track") }
     var titleB by remember { mutableStateOf("Choose a track") }
+    var durationA by remember { mutableLongStateOf(0L) }
+    var durationB by remember { mutableLongStateOf(0L) }
+    var positionA by remember { mutableLongStateOf(0L) }
+    var positionB by remember { mutableLongStateOf(0L) }
     var playingA by remember { mutableStateOf(false) }
     var playingB by remember { mutableStateOf(false) }
     var bpmA by remember { mutableFloatStateOf(120f) }
@@ -54,14 +84,19 @@ fun MixMasterApp() {
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val info = readTrackInfo(context, uri)
             val player = if (activeDeck == 0) playerA else playerB
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
             if (activeDeck == 0) {
-                titleA = uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded audio"
+                titleA = info.title
+                durationA = info.durationMs
+                positionA = 0L
                 playingA = false
             } else {
-                titleB = uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded audio"
+                titleB = info.title
+                durationB = info.durationMs
+                positionB = 0L
                 playingB = false
             }
         }
@@ -73,6 +108,13 @@ fun MixMasterApp() {
     LaunchedEffect(crossfade) {
         playerA.volume = (1f - crossfade).coerceIn(0f, 1f)
         playerB.volume = crossfade.coerceIn(0f, 1f)
+    }
+    LaunchedEffect(playerA, playerB) {
+        while (true) {
+            positionA = playerA.currentPosition.coerceAtLeast(0L)
+            positionB = playerB.currentPosition.coerceAtLeast(0L)
+            delay(250)
+        }
     }
     DisposableEffect(playerA) {
         val listener = object : Player.Listener {
@@ -102,14 +144,16 @@ fun MixMasterApp() {
                     Icon(Icons.Default.Settings, null, tint = Muted)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckPanel("DECK A", titleA, bpmA, Blue, playingA,
+                    DeckPanel("DECK A", titleA, bpmA, Blue, playingA, positionA, durationA,
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
+                        onSeek = { playerA.seekTo(it); positionA = it },
                         onSync = { bpmA = bpmB }, onBpm = { bpmA = it },
                         modifier = Modifier.weight(1f))
-                    DeckPanel("DECK B", titleB, bpmB, Red, playingB,
+                    DeckPanel("DECK B", titleB, bpmB, Red, playingB, positionB, durationB,
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
+                        onSeek = { playerB.seekTo(it); positionB = it },
                         onSync = { bpmB = bpmA }, onBpm = { bpmB = it },
                         modifier = Modifier.weight(1f))
                 }
@@ -142,10 +186,10 @@ fun MixMasterApp() {
                             modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.FileUpload, null); Text(" IMPORT AUDIO TO DECK B")
                         }
-                        Text("Supported files depend on Android media codecs. Select a local audio file to load it into either deck.",
+                        Text("Imported tracks display their embedded title and duration when available. Use each deck's seek bar to jump through its track.",
                             color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("Audio playback: Media3 ExoPlayer • BPM is currently manual",
+                        Text("Media3 playback • embedded metadata • live position and seek",
                             color = Muted, fontSize = 10.sp)
                     }
                 }
@@ -163,8 +207,9 @@ fun MixMasterApp() {
 @Composable
 private fun DeckPanel(
     label: String, title: String, bpm: Float, accent: Color, playing: Boolean,
-    onLoad: () -> Unit, onPlay: () -> Unit, onSync: () -> Unit, onBpm: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    position: Long, duration: Long,
+    onLoad: () -> Unit, onPlay: () -> Unit, onSeek: (Long) -> Unit,
+    onSync: () -> Unit, onBpm: (Float) -> Unit, modifier: Modifier = Modifier
 ) {
     Card(modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -178,6 +223,16 @@ private fun DeckPanel(
             Text("PITCH / BPM (manual)", color = Muted, fontSize = 9.sp)
             Slider(value = bpm, onValueChange = onBpm, valueRange = 70f..180f,
                 colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
+            Text("TRACK POSITION", color = Muted, fontSize = 9.sp)
+            val seekMax = duration.coerceAtLeast(1L).toFloat()
+            Slider(value = position.coerceIn(0L, seekMax.toLong()).toFloat(),
+                onValueChange = { if (duration > 0L) onSeek(it.toLong()) },
+                valueRange = 0f..seekMax, enabled = duration > 0L,
+                colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatTime(position), color = Muted, fontSize = 10.sp)
+                Text(formatTime(duration), color = Muted, fontSize = 10.sp)
+            }
             Button(onClick = onSync, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = accent)) {
                 Icon(Icons.Default.Sync, null); Text("SYNC")
