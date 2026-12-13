@@ -76,8 +76,12 @@ fun MixMasterApp() {
     var positionB by remember { mutableLongStateOf(0L) }
     var playingA by remember { mutableStateOf(false) }
     var playingB by remember { mutableStateOf(false) }
+    // BPM values are currently user-entered track estimates. Playback speed is
+    // adjusted relative to the 120 BPM reference until automatic analysis lands.
     var bpmA by remember { mutableFloatStateOf(120f) }
     var bpmB by remember { mutableFloatStateOf(120f) }
+    val referenceBpmA = 120f
+    val referenceBpmB = 120f
     var crossfade by remember { mutableFloatStateOf(0.5f) }
     var activeDeck by remember { mutableIntStateOf(0) }
 
@@ -105,9 +109,11 @@ fun MixMasterApp() {
     DisposableEffect(Unit) {
         onDispose { playerA.release(); playerB.release() }
     }
+    // Equal-power crossfade: smoother perceived loudness through the centre.
     LaunchedEffect(crossfade) {
-        playerA.volume = (1f - crossfade).coerceIn(0f, 1f)
-        playerB.volume = crossfade.coerceIn(0f, 1f)
+        val angle = crossfade.coerceIn(0f, 1f) * (Math.PI.toFloat() / 2f)
+        playerA.volume = kotlin.math.cos(angle)
+        playerB.volume = kotlin.math.sin(angle)
     }
     LaunchedEffect(playerA, playerB) {
         while (true) {
@@ -148,13 +154,27 @@ fun MixMasterApp() {
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
-                        onSync = { bpmA = bpmB }, onBpm = { bpmA = it },
+                        onSync = {
+                            bpmA = bpmB
+                            playerA.setPlaybackSpeed((bpmB / referenceBpmA).coerceIn(0.5f, 2f))
+                        },
+                        onBpm = {
+                            bpmA = it
+                            playerA.setPlaybackSpeed((it / referenceBpmA).coerceIn(0.5f, 2f))
+                        },
                         modifier = Modifier.weight(1f))
                     DeckPanel("DECK B", titleB, bpmB, Red, playingB, positionB, durationB,
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
-                        onSync = { bpmB = bpmA }, onBpm = { bpmB = it },
+                        onSync = {
+                            bpmB = bpmA
+                            playerB.setPlaybackSpeed((bpmA / referenceBpmB).coerceIn(0.5f, 2f))
+                        },
+                        onBpm = {
+                            bpmB = it
+                            playerB.setPlaybackSpeed((it / referenceBpmB).coerceIn(0.5f, 2f))
+                        },
                         modifier = Modifier.weight(1f))
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel),
