@@ -1,8 +1,11 @@
 package com.mixmasterdj
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -17,6 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 
 private val Back = Color(0xFF050914)
 private val Panel = Color(0xFF101A2B)
@@ -33,78 +39,113 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MixMasterApp() {
-    var bpmA by remember { mutableFloatStateOf(100f) }
-    var bpmB by remember { mutableFloatStateOf(120f) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val playerA = remember { ExoPlayer.Builder(context).build() }
+    val playerB = remember { ExoPlayer.Builder(context).build() }
+    var titleA by remember { mutableStateOf("Choose a track") }
+    var titleB by remember { mutableStateOf("Choose a track") }
     var playingA by remember { mutableStateOf(false) }
     var playingB by remember { mutableStateOf(false) }
+    var bpmA by remember { mutableFloatStateOf(120f) }
+    var bpmB by remember { mutableFloatStateOf(120f) }
     var crossfade by remember { mutableFloatStateOf(0.5f) }
+    var activeDeck by remember { mutableIntStateOf(0) }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = Back, surface = Panel, primary = Blue
-    )) {
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val player = if (activeDeck == 0) playerA else playerB
+            player.setMediaItem(MediaItem.fromUri(uri))
+            player.prepare()
+            if (activeDeck == 0) {
+                titleA = uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded audio"
+                playingA = false
+            } else {
+                titleB = uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded audio"
+                playingB = false
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { playerA.release(); playerB.release() }
+    }
+    LaunchedEffect(crossfade) {
+        playerA.volume = (1f - crossfade).coerceIn(0f, 1f)
+        playerB.volume = crossfade.coerceIn(0f, 1f)
+    }
+    DisposableEffect(playerA) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playingA = isPlaying }
+        }
+        playerA.addListener(listener)
+        onDispose { playerA.removeListener(listener) }
+    }
+    DisposableEffect(playerB) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playingB = isPlaying }
+        }
+        playerB.addListener(listener)
+        onDispose { playerB.removeListener(listener) }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(background = Back, surface = Panel, primary = Blue)) {
         Surface(Modifier.fillMaxSize(), color = Back) {
-            Column(
-                Modifier.fillMaxSize().padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Headphones, null, tint = Blue, modifier = Modifier.size(34.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text("MixMaster DJ", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                        Text("MIX • CREATE • ENJOY", color = Muted, fontSize = 10.sp)
+                        Text("DUAL DECK AUDIO • BETA", color = Muted, fontSize = 10.sp)
                     }
-                    Icon(Icons.Default.LibraryMusic, null, tint = Muted)
-                    Spacer(Modifier.width(14.dp))
                     Icon(Icons.Default.Settings, null, tint = Muted)
                 }
-
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckPanel("DECK A", "Mai Asali", "Auta MG Boy", bpmA, Blue,
-                        playingA, onPlay = { playingA = !playingA },
+                    DeckPanel("DECK A", titleA, bpmA, Blue, playingA,
+                        onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
+                        onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSync = { bpmA = bpmB }, onBpm = { bpmA = it },
                         modifier = Modifier.weight(1f))
-                    DeckPanel("DECK B", "Tauraruwa", "Ma Ilou Niger", bpmB, Red,
-                        playingB, onPlay = { playingB = !playingB },
+                    DeckPanel("DECK B", titleB, bpmB, Red, playingB,
+                        onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
+                        onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSync = { bpmB = bpmA }, onBpm = { bpmB = it },
                         modifier = Modifier.weight(1f))
                 }
-
                 Card(colors = CardDefaults.cardColors(containerColor = Panel),
                     shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("MASTER MIXER", color = Color.White, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             listOf("GAIN", "HIGH", "MID", "LOW").forEach {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.Tune, null, tint = Blue, modifier = Modifier.size(25.dp))
+                                    Icon(Icons.Default.Tune, null, tint = Blue, modifier = Modifier.size(22.dp))
                                     Text(it, color = Muted, fontSize = 10.sp)
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
                         Text("CROSSFADER", color = Muted, fontSize = 10.sp)
                         Slider(value = crossfade, onValueChange = { crossfade = it },
                             colors = SliderDefaults.colors(thumbColor = Blue, activeTrackColor = Blue))
                     }
                 }
-
                 Card(colors = CardDefaults.cardColors(containerColor = Panel),
                     shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("MUSIC LIBRARY", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            FilledTonalButton(onClick = { }) { Icon(Icons.Default.FileUpload, null); Text(" Upload") }
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("MUSIC LIBRARY", color = Color.White, fontWeight = FontWeight.Bold)
+                        FilledTonalButton(onClick = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.FileUpload, null); Text(" IMPORT AUDIO TO DECK A")
                         }
-                        OutlinedTextField(value = "", onValueChange = {}, modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search tracks…") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-                            singleLine = true)
-                        TrackRow("Mai Asali", "Auta MG Boy", "100 BPM", Blue)
-                        TrackRow("Tauraruwa", "Ma Ilou Niger", "120 BPM", Red)
-                        TrackRow("Dafin So", "Nura M Inuwa", "118 BPM", Blue)
-                        TrackRow("Maryama", "Hamisu Breaker", "115 BPM", Red)
+                        FilledTonalButton(onClick = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.FileUpload, null); Text(" IMPORT AUDIO TO DECK B")
+                        }
+                        Text("Supported files depend on Android media codecs. Select a local audio file to load it into either deck.",
+                            color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("Prototype interface • Audio engine integration is the next milestone",
+                        Text("Audio playback: Media3 ExoPlayer • BPM is currently manual",
                             color = Muted, fontSize = 10.sp)
                     }
                 }
@@ -121,53 +162,34 @@ fun MixMasterApp() {
 
 @Composable
 private fun DeckPanel(
-    label: String, title: String, artist: String, bpm: Float, accent: Color,
-    playing: Boolean, onPlay: () -> Unit, onSync: () -> Unit, onBpm: (Float) -> Unit,
+    label: String, title: String, bpm: Float, accent: Color, playing: Boolean,
+    onLoad: () -> Unit, onPlay: () -> Unit, onSync: () -> Unit, onBpm: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(modifier, shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Card(modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, color = accent, fontWeight = FontWeight.Black)
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            Text(artist, color = Muted, fontSize = 12.sp)
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2)
             Text("%.1f BPM".format(bpm), color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
-            Box(Modifier.fillMaxWidth().height(48.dp).background(Color(0xFF071426), RoundedCornerShape(8.dp))
-                .border(1.dp, accent.copy(alpha = .45f), RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center) {
-                Text("〰 〰〰 〰〰〰 〰〰 〰", color = accent, fontSize = 20.sp)
+            Box(Modifier.fillMaxWidth().height(38.dp).background(Color(0xFF071426), RoundedCornerShape(8.dp))
+                .border(1.dp, accent.copy(alpha = .45f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                Text("〰 〰〰 〰〰〰 〰", color = accent, fontSize = 18.sp)
             }
-            Text("PITCH", color = Muted, fontSize = 10.sp)
+            Text("PITCH / BPM (manual)", color = Muted, fontSize = 9.sp)
             Slider(value = bpm, onValueChange = onBpm, valueRange = 70f..180f,
                 colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
             Button(onClick = onSync, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = accent)) {
-                Icon(Icons.Default.Sync, null); Spacer(Modifier.width(4.dp)); Text("SYNC")
+                Icon(Icons.Default.Sync, null); Text("SYNC")
+            }
+            OutlinedButton(onClick = onLoad, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.FolderOpen, null); Text("LOAD")
             }
             OutlinedButton(onClick = onPlay, modifier = Modifier.fillMaxWidth()) {
                 Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null)
                 Text(if (playing) "PAUSE" else "PLAY")
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = {}) { Text("CUE", color = accent) }
-                TextButton(onClick = {}) { Text("LOOP", color = accent) }
-            }
         }
-    }
-}
-
-@Composable
-private fun TrackRow(title: String, artist: String, bpm: String, accent: Color) {
-    Row(Modifier.fillMaxWidth().background(Color(0xFF0A1425), RoundedCornerShape(8.dp)).padding(9.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.MusicNote, null, tint = accent)
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(artist, color = Muted, fontSize = 11.sp)
-        }
-        Text(bpm, color = accent, fontSize = 12.sp)
-        IconButton(onClick = {}) { Icon(Icons.Default.AddCircle, null, tint = accent) }
     }
 }
 
