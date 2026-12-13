@@ -7,13 +7,16 @@ Kotlin + Jetpack Compose Android project.
 - Separate Deck A and Deck B controls.
 - Import a local audio file into either deck using Android's document picker.
 - Independent play/pause for both decks using AndroidX Media3 ExoPlayer.
-- Basic crossfader controls the relative volume of Deck A and Deck B.
+- Equal-power crossfader blends both decks more smoothly.
+- Manual BPM target controls also adjust each deck's Media3 playback speed.
+- Each deck's SYNC button applies the other deck's displayed BPM to its own playback speed (relative to a 120 BPM reference).
 - Manual BPM controls and independent SYNC buttons (copy the other deck's displayed BPM).
 
 ## Current limitations
 This is an early beta foundation, not yet a complete VirtualDJ replacement.
 - BPM is currently manual; automatic BPM/key detection is not implemented.
-- SYNC currently copies the BPM value only. It does not yet align beat phase/grid or time-stretch audio.
+- BPM is not yet automatically detected; the current tempo controls are manual estimates based on a 120 BPM reference.
+- SYNC now changes playback speed as well as the displayed BPM, but does not yet detect the true source tempo, align beat phase/grid, or guarantee beat matching.
 - The waveform display is a visual placeholder, not decoded audio waveform data.
 - EQ knobs, jog wheel, cue, loops, hot cues, FX, sampler, video mixing and recording are not implemented yet.
 - Device testing and Gradle build verification are still required.
