@@ -41,6 +41,13 @@ public:
         return std::min(write - read, kQueueFrames);
     }
 
+    // Call only from the consumer (audio callback) after the producer has
+    // stopped. This preserves monotonic counters and discards only queued frames.
+    void discardQueued() noexcept {
+        const uint32_t write = write_.load(std::memory_order_acquire);
+        read_.store(write, std::memory_order_release);
+    }
+
     // Call only after the Oboe stream has stopped and the producer is quiescent.
     void clear() noexcept {
         read_.store(0, std::memory_order_release);
