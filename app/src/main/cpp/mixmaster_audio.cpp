@@ -20,6 +20,8 @@ public:
             eqLow_[deck].store(1.0f, std::memory_order_relaxed);
             eqMid_[deck].store(1.0f, std::memory_order_relaxed);
             eqHigh_[deck].store(1.0f, std::memory_order_relaxed);
+            deckPlaying_[deck].store(false, std::memory_order_relaxed);
+            underrunFrames_[deck].store(0, std::memory_order_relaxed);
         }
     }
 
@@ -70,6 +72,11 @@ public:
         return underrunFrames_[deck].load(std::memory_order_relaxed);
     }
 
+    void setDeckPlaying(int deck, bool playing) {
+        if (deck < 0 || deck >= kDecks) return;
+        deckPlaying_[deck].store(playing, std::memory_order_release);
+    }
+
     void setMix(float gainA, float gainB, float crossfade) {
         gainA_.store(std::clamp(gainA, 0.0f, 1.0f), std::memory_order_relaxed);
         gainB_.store(std::clamp(gainB, 0.0f, 1.0f), std::memory_order_relaxed);
@@ -96,10 +103,14 @@ public:
         uint32_t offset = 0;
         while (offset < frames) {
             const uint32_t block = std::min<uint32_t>(4096, frames - offset);
-            const uint32_t gotA = decks_[0].pop(a.data(), block);
-            const uint32_t gotB = decks_[1].pop(b.data(), block);
-            if (gotA < block) underrunFrames_[0].fetch_add(block - gotA, std::memory_order_relaxed);
-            if (gotB < block) underrunFrames_[1].fetch_add(block - gotB, std::memory_order_relaxed);
+            const bool playingA = deckPlaying_[0].load(std::memory_order_acquire);
+            const bool playingB = deckPlaying_[1].load(std::memory_order_acquire);
+            const uint32_t gotA = playingA ? decks_[0].pop(a.data(), block) : 0;
+            const uint32_t gotB = playingB ? decks_[1].pop(b.data(), block) : 0;
+            if (playingA && gotA < block)
+                underrunFrames_[0].fetch_add(block - gotA, std::memory_order_relaxed);
+            if (playingB && gotB < block)
+                underrunFrames_[1].fetch_add(block - gotB, std::memory_order_relaxed);
 
             const float sr = static_cast<float>(std::max(sampleRate_.load(std::memory_order_relaxed), 8000));
             const float alphaLow = 1.0f - std::exp(-6.28318530718f * 250.0f / sr);
@@ -138,6 +149,7 @@ private:
     std::array<std::atomic<float>, kDecks> eqMid_{};
     std::array<std::atomic<float>, kDecks> eqHigh_{};
     std::array<std::atomic<uint32_t>, kDecks> underrunFrames_{};
+    std::array<std::atomic<bool>, kDecks> deckPlaying_{};
     std::atomic<float> gainA_{1.0f}, gainB_{1.0f}, crossfade_{0.5f};
     std::atomic<int32_t> sampleRate_{0};
 };
@@ -175,6 +187,10 @@ Java_com_mixmasterdj_NativeAudioEngine_nativeSetMix(
 extern "C" JNIEXPORT jint JNICALL
 Java_com_mixmasterdj_NativeAudioEngine_nativeSampleRate(JNIEnv*, jobject) {
     return gEngine.sampleRate();
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_mixmasterdj_NativeAudioEngine_nativeSetDeckPlaying(JNIEnv*, jobject, jint deck, jboolean playing) {
+    gEngine.setDeckPlaying(deck, playing == JNI_TRUE);
 }
 extern "C" JNIEXPORT jint JNICALL
 Java_com_mixmasterdj_NativeAudioEngine_nativeAvailableFrames(JNIEnv*, jobject, jint deck) {
