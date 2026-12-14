@@ -18,7 +18,7 @@ Kotlin + Jetpack Compose Android project.
 This is an early beta foundation, not yet a complete VirtualDJ replacement.
 - Imported audio is decoded on a background worker (up to the first 45 seconds) for an initial mono-PCM BPM and beat-grid estimate. Manual BPM correction remains available. Key detection is not implemented.
 - BPM is not yet automatically detected; the current tempo controls are manual estimates based on a 120 BPM reference.
-- BEATLOCK uses the analyzed source BPM, makes the pressed deck follow the opposite deck, and calculates a rate ratio. When both grids pass the confidence threshold, it also seeks the follower to the matching beat/bar phase; otherwise it clearly falls back to Tempo Only.
+- BEATLOCK uses the analyzed source BPM, makes the pressed deck follow the opposite deck, calculates a rate ratio and snaps beat/bar phase when both grids are reliable. While both decks play, a prototype bounded phase-drift correction loop gently trims the follower speed. Without reliable grids the engine reports Tempo Only.
 - The waveform display is still a visual placeholder, not decoded audio waveform data.
 - Advanced EQ, jog wheel, pitch bend, hot cues, FX, sampler, video mixing and recording are not implemented yet.
 - The current basic cue and 4-second loop controls are implemented, but have not yet been device-tested.
