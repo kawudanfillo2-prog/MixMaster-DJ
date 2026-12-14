@@ -23,6 +23,7 @@ Move the final two-deck audio path away from two independent high-level players 
 - [x] Allocation-free callback mixer with equal-power crossfader and per-deck gain.
 - [x] Per-deck three-band EQ with bounded controls and callback-owned filter state.
 - [x] Queue-depth and callback-underflow diagnostics exposed through JNI.
+- [x] Per-deck play gating: paused decks retain queued PCM and do not accumulate false underrun counts.
 - [x] Host-side native regression tests for queue capacity, wraparound, SPSC ordering under concurrency, crossfader endpoints, neutral EQ, underflow silence and clipping.
 - [x] Android CI compiles and runs the host native DSP regression tests.
 - [x] Android CI builds the Oboe native library and debug APK.
