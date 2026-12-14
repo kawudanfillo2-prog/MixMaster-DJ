@@ -19,7 +19,10 @@ object BeatGridAnalyzer {
         val bpm: Double,
         val grid: BeatGrid,
         val confidence: Double,
-        val pulsePeriodFrames: Int
+        val pulsePeriodFrames: Int,
+        /** Normalized 128-bin waveform preview from the analyzed PCM window. */
+        val waveformPeaks: List<Float>,
+        val analyzedDurationSeconds: Double
     )
 
     fun analyze(
@@ -166,7 +169,25 @@ object BeatGridAnalyzer {
             bpm = bpm,
             grid = grid,
             confidence = confidence,
-            pulsePeriodFrames = selectedLag
+            pulsePeriodFrames = selectedLag,
+            waveformPeaks = createWaveformPeaks(monoPcm),
+            analyzedDurationSeconds = monoPcm.size.toDouble() / sampleRate
         )
+    }
+
+    private fun createWaveformPeaks(pcm: FloatArray, bins: Int = 128): List<Float> {
+        if (pcm.isEmpty()) return emptyList()
+        val peaks = FloatArray(bins)
+        for (bin in 0 until bins) {
+            val start = bin * pcm.size / bins
+            val end = ((bin + 1) * pcm.size / bins).coerceAtMost(pcm.size)
+            var peak = 0f
+            for (index in start until end) {
+                peak = max(peak, kotlin.math.abs(pcm[index]))
+            }
+            peaks[bin] = peak
+        }
+        val normalization = peaks.maxOrNull()?.coerceAtLeast(1e-6f) ?: 1f
+        return peaks.map { (it / normalization).coerceIn(0f, 1f) }
     }
 }
