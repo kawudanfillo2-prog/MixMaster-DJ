@@ -681,12 +681,12 @@ private fun DeckPanel(
                                 PlayerView(viewContext).apply {
                                     useController = false
                                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                    player = player
+                                    setPlayer(player)
                                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),
-                            update = { view -> if (view.player !== player) view.player = player }
+                            update = { view -> if (view.player !== player) view.setPlayer(player) }
                         )
                         Text(
                             "VIDEO • DECK $label",
