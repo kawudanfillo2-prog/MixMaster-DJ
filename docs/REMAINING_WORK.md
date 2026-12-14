@@ -20,6 +20,7 @@ This is the live scope checklist. A foundation is not marked complete until it i
 - [x] Native PCM queue writer with bounded block splitting, queue-capacity back-pressure, retry on temporary rejection and cooperative cancellation; unit-tested with a fake queue sink.
 - [x] Initial per-deck MediaExtractor/MediaCodec audio decoder worker feeding the decoded PCM pipeline and native queue, with pre-roll, pause/resume and worker cancellation.
 - [x] Safe per-deck queue flush acknowledgement handled by the Oboe callback so a stopped decoder can replace one deck without clearing the other.
+- [x] Dual-deck decoder lifecycle controller with independent Deck A/B ownership, safe stop/join-before-replace ordering, and tests for failed stops and isolation.
 - [x] Decoded PCM pipeline composing PCM16/Float32 conversion and streaming sample-rate conversion into native stereo Float32 buffers, with worker-side unit tests.
 - [x] Android CI is configured to compile/run native DSP regression tests and build the Oboe library plus debug APK. Check the Actions run for the current commit before treating it as passed.
 
