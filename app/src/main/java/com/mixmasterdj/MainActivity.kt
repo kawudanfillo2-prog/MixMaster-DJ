@@ -650,13 +650,15 @@ private fun DeckPanel(
                 Column(Modifier.width(34.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text("PITCH", color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold)
                     Text("±8%", color = Muted, fontSize = 6.sp)
-                    Slider(
-                        value = pitchRate.coerceIn(.5f, 2f),
-                        onValueChange = onPitch,
-                        valueRange = .5f..2f,
-                        modifier = Modifier.width(88.dp).height(22.dp).graphicsLayer(rotationZ = -90f),
-                        colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = accent.copy(alpha = .22f))
-                    )
+                    Box(Modifier.width(30.dp).height(76.dp), contentAlignment = Alignment.Center) {
+                        Slider(
+                            value = pitchRate.coerceIn(.5f, 2f),
+                            onValueChange = onPitch,
+                            valueRange = .5f..2f,
+                            modifier = Modifier.width(72.dp).height(22.dp).graphicsLayer(rotationZ = -90f),
+                            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = accent.copy(alpha = .22f))
+                        )
+                    }
                     Text("%.0f%%".format(pitchRate * 100f), color = accent, fontSize = 6.sp)
                     Text("GAIN", color = Muted, fontSize = 5.sp)
                     Slider(
