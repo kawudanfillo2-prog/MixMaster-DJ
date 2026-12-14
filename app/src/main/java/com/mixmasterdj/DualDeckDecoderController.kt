@@ -33,9 +33,11 @@ class DualDeckDecoderController(
 
         val next = workerFactory(deck, source)
         return try {
+            // Arm pause before starting the decoder thread so it cannot briefly
+            // become audible while a newly loaded deck is still in PREPARED state.
+            if (!startImmediately) next.pause()
             next.start()
             workers[deck] = next
-            if (!startImmediately) next.pause()
             true
         } catch (error: Exception) {
             runCatching { next.stopAndJoin() }
