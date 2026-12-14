@@ -281,7 +281,7 @@ fun MixMasterApp() {
                                 deckA = DeckSyncSnapshot(
                                     sourceBpm = if (bpmReadyA) bpmA.toDouble() else null,
                                     playbackRate = rateA.toDouble(),
-                                    positionSeconds = positionA / 1000.0,
+                                    positionSeconds = playerA.currentPosition.coerceAtLeast(0L) / 1000.0,
                                     durationSeconds = if (durationA > 0L) durationA / 1000.0 else Double.POSITIVE_INFINITY,
                                     isLoaded = loadedA,
                                     isPlaying = playingA,
@@ -290,7 +290,7 @@ fun MixMasterApp() {
                                 deckB = DeckSyncSnapshot(
                                     sourceBpm = if (bpmReadyB) bpmB.toDouble() else null,
                                     playbackRate = rateB.toDouble(),
-                                    positionSeconds = positionB / 1000.0,
+                                    positionSeconds = playerB.currentPosition.coerceAtLeast(0L) / 1000.0,
                                     durationSeconds = if (durationB > 0L) durationB / 1000.0 else Double.POSITIVE_INFINITY,
                                     isLoaded = loadedB,
                                     isPlaying = playingB,
@@ -330,7 +330,7 @@ fun MixMasterApp() {
                                 deckA = DeckSyncSnapshot(
                                     sourceBpm = if (bpmReadyA) bpmA.toDouble() else null,
                                     playbackRate = rateA.toDouble(),
-                                    positionSeconds = positionA / 1000.0,
+                                    positionSeconds = playerA.currentPosition.coerceAtLeast(0L) / 1000.0,
                                     durationSeconds = if (durationA > 0L) durationA / 1000.0 else Double.POSITIVE_INFINITY,
                                     isLoaded = loadedA,
                                     isPlaying = playingA,
@@ -339,7 +339,7 @@ fun MixMasterApp() {
                                 deckB = DeckSyncSnapshot(
                                     sourceBpm = if (bpmReadyB) bpmB.toDouble() else null,
                                     playbackRate = rateB.toDouble(),
-                                    positionSeconds = positionB / 1000.0,
+                                    positionSeconds = playerB.currentPosition.coerceAtLeast(0L) / 1000.0,
                                     durationSeconds = if (durationB > 0L) durationB / 1000.0 else Double.POSITIVE_INFINITY,
                                     isLoaded = loadedB,
                                     isPlaying = playingB,
