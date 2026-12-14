@@ -58,13 +58,13 @@ object AudioFileBeatAnalyzer {
             codecStarted = true
 
             val bufferInfo = MediaCodec.BufferInfo()
+            var outputChannels = audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            var outputSampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val maxFrames = outputSampleRate * MAX_ANALYSIS_SECONDS
             val monoSamples = FloatArray(maxFrames)
             var sampleCount = 0
             var inputEnded = false
             var outputEnded = false
-            var outputChannels = audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            var outputSampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
             while (!outputEnded && sampleCount < maxFrames) {
                 if (!inputEnded) {
@@ -128,14 +128,14 @@ object AudioFileBeatAnalyzer {
                                     val pcm = littleEndian.asFloatBuffer()
                                     val frames = min(
                                         pcm.remaining() / outputChannels.coerceAtLeast(1),
-                                        maxFrames - monoSamples.size
+                                        maxFrames - sampleCount
                                     )
                                     repeat(frames) {
                                         var sum = 0.0
                                         repeat(outputChannels) {
                                             sum += pcm.get().toDouble()
                                         }
-                                        monoSamples.add((sum / outputChannels).toFloat())
+                                        monoSamples[sampleCount++] = (sum / outputChannels).toFloat()
                                     }
                                 }
                                 else -> throw IllegalArgumentException(
