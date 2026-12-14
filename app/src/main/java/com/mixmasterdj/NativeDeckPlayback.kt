@@ -63,6 +63,21 @@ class NativeDeckPlayback(
 
     fun isLoaded(deck: Int): Boolean = controller.isLoaded(deck)
 
+    /**
+     * Position derived from frames actually consumed by Oboe, not frames
+     * decoded ahead into the queue. Returns null until the native stream has
+     * a valid output sample rate or the deck has no loaded source.
+     */
+    @Synchronized
+    fun positionMs(deck: Int): Long? {
+        require(deck in 0..1)
+        val source = sources[deck] ?: return null
+        val sampleRate = engine.nativeSampleRate()
+        if (sampleRate <= 0) return null
+        val elapsedMs = engine.consumedFrames(deck) * 1_000L / sampleRate
+        return source.startPositionMs + elapsedMs
+    }
+
     @Synchronized
     fun stop(deck: Int, timeoutMs: Long = 2_000L): Boolean {
         require(deck in 0..1)
