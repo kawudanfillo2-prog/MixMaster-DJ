@@ -12,7 +12,7 @@ Move the final two-deck audio path away from two independent high-level players 
 - **Per-deck decode workers** decode compressed media outside the audio callback and feed preallocated/bounded PCM queues.
 - **Per-deck time-stretch processors** alter tempo independently from pitch. SoundTouch 2.2 is the first candidate, subject to its LGPL-2.1 obligations and distribution review.
 - **BEATLOCK** remains the master/follower sync coordinator. It calculates target tempo and beat/bar phase; the native audio layer applies those targets without blocking or seeking repeatedly during normal drift correction.
-- EQ, gain, filters and the equal-power crossfader are applied in the mixer before the single Oboe output.
+- EQ, gain and the equal-power crossfader are applied in the mixer before the single Oboe output. The current three-band EQ uses bounded one-pole crossover bands; it is a functional foundation, not a studio-grade steep-slope crossover.
 
 ## Why this choice
 
@@ -43,6 +43,7 @@ All buffers and processing state should be prepared before audio starts. Deck de
 - [x] Added a native Oboe low-latency stereo output stream.
 - [x] Added two bounded preallocated stereo PCM queues and callback-side equal-power gain/crossfade mixing.
 - [x] Added a Kotlin JNI facade for stream lifecycle, PCM enqueue, mixer controls and actual output sample-rate reporting.
+- [x] Added per-deck three-band low/mid/high EQ in the native mixer, with bounded +/-12 dB Kotlin controls and callback-owned filter state.
 - [ ] Connect compressed-media decoders and pitch-preserving time-stretch to the PCM queues.
 - [ ] Route the audible Deck A/Deck B playback path through this native mixer. Until then, Media3 remains the audible playback implementation.
 
