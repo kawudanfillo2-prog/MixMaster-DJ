@@ -80,8 +80,8 @@ fun MixMasterApp() {
     var positionB by remember { mutableLongStateOf(0L) }
     var playingA by remember { mutableStateOf(false) }
     var playingB by remember { mutableStateOf(false) }
-    // Until automatic analysis is integrated, BPM values are manual source-tempo estimates.
-    // BEATLOCK keeps the playback-rate multiplier separate from the source BPM.
+    // The 120 BPM value is only a display/slider placeholder until this deck's own track analysis completes.
+    // BEATLOCK always uses the detected or manually confirmed source BPM, never a global preset.
     var bpmA by remember { mutableFloatStateOf(120f) }
     var bpmB by remember { mutableFloatStateOf(120f) }
     var rateA by remember { mutableFloatStateOf(1f) }
@@ -99,6 +99,8 @@ fun MixMasterApp() {
     var analysisStatusA by remember { mutableStateOf("NOT ANALYZED") }
     var analysisStatusB by remember { mutableStateOf("NOT ANALYZED") }
     val analysisScope = rememberCoroutineScope()
+    var analysisGenerationA by remember { mutableIntStateOf(0) }
+    var analysisGenerationB by remember { mutableIntStateOf(0) }
     var syncMessage by remember { mutableStateOf("BEATLOCK READY • LOAD BOTH TRACKS") }
     var activeFollower by remember { mutableStateOf<DeckSide?>(null) }
     var crossfade by remember { mutableFloatStateOf(0.5f) }
@@ -122,6 +124,8 @@ fun MixMasterApp() {
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
             if (activeDeck == 0) {
+                analysisGenerationA += 1
+                val analysisGeneration = analysisGenerationA
                 titleA = info.title
                 durationA = info.durationMs
                 positionA = 0L
@@ -136,6 +140,7 @@ fun MixMasterApp() {
                 playerA.setPlaybackSpeed(1f)
                 analysisScope.launch {
                     val result = AudioFileBeatAnalyzer.analyze(context, uri)
+                    if (analysisGeneration != analysisGenerationA) return@launch
                     if (result != null) {
                         bpmA = result.bpm.toFloat()
                         gridA = result.grid
@@ -148,6 +153,8 @@ fun MixMasterApp() {
                     }
                 }
             } else {
+                analysisGenerationB += 1
+                val analysisGeneration = analysisGenerationB
                 titleB = info.title
                 durationB = info.durationMs
                 positionB = 0L
@@ -162,6 +169,7 @@ fun MixMasterApp() {
                 playerB.setPlaybackSpeed(1f)
                 analysisScope.launch {
                     val result = AudioFileBeatAnalyzer.analyze(context, uri)
+                    if (analysisGeneration != analysisGenerationB) return@launch
                     if (result != null) {
                         bpmB = result.bpm.toFloat()
                         gridB = result.grid
@@ -284,7 +292,7 @@ fun MixMasterApp() {
                     Icon(Icons.Default.Settings, null, tint = Muted)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, rateA, gainA, { gainA = it }, analysisStatusA, Blue, playingA, positionA, durationA, waveformA, previewSecondsA, gridA,
+                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, rateA, gainA, { gainA = it }, analysisStatusA, bpmReadyA, Blue, playingA, positionA, durationA, waveformA, previewSecondsA, gridA,
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
@@ -327,6 +335,7 @@ fun MixMasterApp() {
                             syncMessage = decision.message
                         },
                         onBpm = {
+                            analysisGenerationA += 1
                             bpmA = it
                             bpmReadyA = true
                             gridA = gridA?.copy(bpm = it.toDouble())
@@ -334,7 +343,7 @@ fun MixMasterApp() {
                         },
                         onPitch = { rateA = it; playerA.setPlaybackSpeed(it); if (activeFollower == DeckSide.A) activeFollower = null },
                         modifier = Modifier.weight(1f))
-                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, rateB, gainB, { gainB = it }, analysisStatusB, Red, playingB, positionB, durationB, waveformB, previewSecondsB, gridB,
+                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, rateB, gainB, { gainB = it }, analysisStatusB, bpmReadyB, Red, playingB, positionB, durationB, waveformB, previewSecondsB, gridB,
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
@@ -377,6 +386,7 @@ fun MixMasterApp() {
                             syncMessage = decision.message
                         },
                         onBpm = {
+                            analysisGenerationB += 1
                             bpmB = it
                             bpmReadyB = true
                             gridB = gridB?.copy(bpm = it.toDouble())
@@ -434,7 +444,7 @@ fun MixMasterApp() {
 
 @Composable
 private fun DeckPanel(
-    label: String, title: String, bpm: Float, effectiveBpm: Float, pitchRate: Float, channelGain: Float, onGain: (Float) -> Unit, analysisStatus: String,
+    label: String, title: String, bpm: Float, effectiveBpm: Float, pitchRate: Float, channelGain: Float, onGain: (Float) -> Unit, analysisStatus: String, bpmReady: Boolean,
     accent: Color, playing: Boolean,
     position: Long, duration: Long,
     waveform: List<Float>, analyzedSeconds: Float, beatGrid: BeatGrid?,
@@ -446,7 +456,12 @@ private fun DeckPanel(
         Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, color = accent, fontWeight = FontWeight.Black)
             Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2)
-            Text("%.1f BPM".format(effectiveBpm), color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            val bpmLabel = when {
+                bpmReady -> "%.1f BPM".format(effectiveBpm)
+                analysisStatus.contains("ANALYZING") -> "ANALYZING BPM..."
+                else -> "BPM NOT READY"
+            }
+            Text(bpmLabel, color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
             Text(analysisStatus, color = Muted, fontSize = 8.sp, maxLines = 2)
             Text("WAVEFORM + BEAT GRID • FIRST %.0fs".format(analyzedSeconds), color = Muted, fontSize = 8.sp)
             Canvas(
@@ -505,8 +520,8 @@ private fun DeckPanel(
             Text("CHANNEL GAIN  •  %.0f%%".format(channelGain * 100f), color = Muted, fontSize = 9.sp)
             Slider(value = channelGain.coerceIn(0f, 1f), onValueChange = onGain, valueRange = 0f..1f,
                 colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
-            Text("SOURCE BPM SETUP (MANUAL)", color = Muted, fontSize = 9.sp)
-            Slider(value = bpm, onValueChange = onBpm, valueRange = 70f..180f,
+            Text("SOURCE BPM • MANUAL OVERRIDE", color = Muted, fontSize = 9.sp)
+            Slider(value = bpm.coerceIn(40f, 240f), onValueChange = onBpm, valueRange = 40f..240f,
                 colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
             Text("TRACK POSITION", color = Muted, fontSize = 9.sp)
             val seekMax = duration.coerceAtLeast(1L).toFloat()
