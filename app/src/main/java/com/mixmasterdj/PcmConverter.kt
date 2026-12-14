@@ -52,12 +52,12 @@ object PcmConverter {
             val right: Float
             when (encoding) {
                 Encoding.PCM_16_BIT -> {
-                    left = source.short.toFloat() / 32768.0f
-                    right = if (channelCount == 1) left else source.short.toFloat() / 32768.0f
+                    left = source.getShort().toFloat() / 32768.0f
+                    right = if (channelCount == 1) left else source.getShort().toFloat() / 32768.0f
                 }
                 Encoding.PCM_FLOAT -> {
-                    left = source.float.coerceIn(-1.0f, 1.0f)
-                    right = if (channelCount == 1) left else source.float.coerceIn(-1.0f, 1.0f)
+                    left = source.getFloat().coerceIn(-1.0f, 1.0f)
+                    right = if (channelCount == 1) left else source.getFloat().coerceIn(-1.0f, 1.0f)
                 }
             }
             output[frame * 2] = left
