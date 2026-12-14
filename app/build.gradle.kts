@@ -12,6 +12,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        externalNativeBuild {
+            cmake {
+                arguments += "-DANDROID_STL=c++_shared"
+            }
+        }
     }
 
     compileOptions {
@@ -23,13 +28,6 @@ android {
     }
     buildFeatures {
         prefab = true
-    }
-    defaultConfig {
-        externalNativeBuild {
-            cmake {
-                arguments += "-DANDROID_STL=c++_shared"
-            }
-        }
     }
     externalNativeBuild {
         cmake {
