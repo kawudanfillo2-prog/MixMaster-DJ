@@ -23,6 +23,7 @@ public:
             eqHigh_[deck].store(1.0f, std::memory_order_relaxed);
             deckPlaying_[deck].store(false, std::memory_order_relaxed);
             underrunFrames_[deck].store(0, std::memory_order_relaxed);
+            consumedFrames_[deck].store(0, std::memory_order_relaxed);
             flushRequested_[deck].store(0, std::memory_order_relaxed);
             flushCompleted_[deck].store(0, std::memory_order_relaxed);
         }
@@ -74,6 +75,11 @@ public:
     uint32_t availableFrames(int deck) const {
         if (deck < 0 || deck >= kDecks) return 0;
         return decks_[deck].availableFrames();
+    }
+
+    uint64_t consumedFrames(int deck) const {
+        if (deck < 0 || deck >= kDecks) return 0;
+        return consumedFrames_[deck].load(std::memory_order_acquire);
     }
 
     uint32_t underrunFrames(int deck) const {
@@ -137,6 +143,7 @@ public:
                 const uint32_t completed = flushCompleted_[deck].load(std::memory_order_relaxed);
                 if (requested != completed) {
                     decks_[deck].discardQueued();
+                    consumedFrames_[deck].store(0, std::memory_order_release);
                     flushCompleted_[deck].store(requested, std::memory_order_release);
                 }
             }
@@ -144,6 +151,8 @@ public:
             const bool playingB = deckPlaying_[1].load(std::memory_order_acquire);
             const uint32_t gotA = playingA ? decks_[0].pop(a.data(), block) : 0;
             const uint32_t gotB = playingB ? decks_[1].pop(b.data(), block) : 0;
+            if (gotA > 0) consumedFrames_[0].fetch_add(gotA, std::memory_order_relaxed);
+            if (gotB > 0) consumedFrames_[1].fetch_add(gotB, std::memory_order_relaxed);
             if (playingA && gotA < block)
                 underrunFrames_[0].fetch_add(block - gotA, std::memory_order_relaxed);
             if (playingB && gotB < block)
@@ -190,6 +199,7 @@ private:
     std::array<std::atomic<float>, kDecks> eqMid_{};
     std::array<std::atomic<float>, kDecks> eqHigh_{};
     std::array<std::atomic<uint32_t>, kDecks> underrunFrames_{};
+    std::array<std::atomic<uint64_t>, kDecks> consumedFrames_{};
     std::array<std::atomic<bool>, kDecks> deckPlaying_{};
     std::array<std::atomic<uint32_t>, kDecks> flushRequested_{};
     std::array<std::atomic<uint32_t>, kDecks> flushCompleted_{};
@@ -255,4 +265,9 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_mixmasterdj_NativeAudioEngine_nativeSetEq(
     JNIEnv*, jobject, jint deck, jfloat low, jfloat mid, jfloat high) {
     gEngine.setEq(deck, low, mid, high);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_mixmasterdj_NativeAudioEngine_nativeConsumedFrames(JNIEnv*, jobject, jint deck) {
+    return static_cast<jlong>(gEngine.consumedFrames(deck));
 }
