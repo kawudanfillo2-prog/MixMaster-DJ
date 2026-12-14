@@ -6,12 +6,13 @@ import kotlin.math.sqrt
 /**
  * Lightweight offline beat-grid estimator operating on mono Float PCM.
  *
- * This is the first BEATLOCK analysis stage. It uses a 10 ms energy-onset
- * envelope and normalized autocorrelation to estimate a stable pulse period,
- * then estimates the grid phase and a provisional bar-one offset.
+ * First BEATLOCK analysis stage: a 10 ms onset-strength envelope, normalized
+ * autocorrelation and a harmonic-aware tempo candidate selector.
  *
- * It is intentionally independent from Android decoding: a MediaExtractor /
- * MediaCodec adapter can decode the selected track to mono PCM and pass it in.
+ * This remains a baseline analyzer. A confidence score belongs to the chosen
+ * tempo candidate (not simply the strongest half/double-time autocorrelation),
+ * so uncertain material can still expose a BPM estimate without being allowed
+ * to claim a full beat lock.
  */
 object BeatGridAnalyzer {
     data class Result(
@@ -47,9 +48,7 @@ object BeatGridAnalyzer {
             rms[frame] = sqrt(energy / (end - start).coerceAtLeast(1))
         }
 
-        // Positive spectral-energy change is a simple onset-strength proxy.
-        // It is suitable for this first baseline, not a replacement for a
-        // full spectral-flux/ML beat tracker.
+        // Positive short-time energy changes form a lightweight onset envelope.
         val onset = DoubleArray(frameCount)
         var previous = rms[0]
         for (i in 1 until frameCount) {
@@ -90,14 +89,44 @@ object BeatGridAnalyzer {
 
         if (!bestScore.isFinite() || bestScore < 0.12) return null
 
-        // When a tempo and its double-tempo harmonic are equally plausible,
-        // prefer the shorter period (higher BPM) only when its score is close
-        // to the global best. A true half-time track will not have this peak.
-        val selectedLag = (minLag..maxLag)
-            .filter { scores[it] >= bestScore * 0.97 }
-            .minOrNull() ?: return null
+        /*
+         * Half/double-time handling:
+         *
+         * A strong downbeat every two beats can make the half-time lag score
+         * higher than the actual beat period. Consider local autocorrelation
+         * peaks that retain at least 35% of the strongest peak, then prefer the
+         * shortest credible periodic pulse. This only promotes a faster tempo
+         * when there is measurable onset evidence at that faster interval.
+         *
+         * Confidence is the selected candidate's own correlation score. Thus a
+         * weak possible double-time candidate can be shown as a BPM estimate
+         * but will not automatically become a trusted grid.
+         */
+        val candidateFloor = max(0.22, bestScore * 0.35)
+        val peakCandidates = (minLag..maxLag).filter { lag ->
+            val left = if (lag == minLag) Double.NEGATIVE_INFINITY else scores[lag - 1]
+            val right = if (lag == maxLag) Double.NEGATIVE_INFINITY else scores[lag + 1]
+            scores[lag] >= candidateFloor &&
+                scores[lag] >= left &&
+                scores[lag] >= right
+        }
+        val selectedLag = peakCandidates.minOrNull()
+            ?: (minLag..maxLag).maxByOrNull { scores[it] }
+            ?: return null
+        val selectedScore = scores[selectedLag]
+        if (!selectedScore.isFinite() || selectedScore <= 0.0) return null
 
-        val bpm = 6000.0 / selectedLag
+        // Sub-frame autocorrelation peak interpolation improves BPM precision.
+        val leftScore = scores.getOrElse(selectedLag - 1) { selectedScore }
+        val rightScore = scores.getOrElse(selectedLag + 1) { selectedScore }
+        val curvature = leftScore - 2.0 * selectedScore + rightScore
+        val interpolation = if (kotlin.math.abs(curvature) > 1e-9) {
+            (0.5 * (leftScore - rightScore) / curvature).coerceIn(-0.5, 0.5)
+        } else {
+            0.0
+        }
+        val refinedLag = selectedLag + interpolation
+        val bpm = 6000.0 / refinedLag
         if (bpm !in minBpm..maxBpm) return null
 
         // Estimate beat phase by choosing the strongest repeating onset lane.
@@ -116,8 +145,7 @@ object BeatGridAnalyzer {
             }
         }
 
-        // Pick the strongest of the four repeating beat lanes as a provisional
-        // bar-one marker. DJ can later edit this in the Beat Grid editor.
+        // A provisional bar-one marker. A later editor will let DJs nudge it.
         val barLaneEnergy = DoubleArray(beatsPerBar)
         var beatIndex = 0
         var frame = bestPhase
@@ -131,7 +159,7 @@ object BeatGridAnalyzer {
         val hopSeconds = hopSize.toDouble() / sampleRate
         val firstDownbeatSeconds = firstDownbeatFrame * hopSeconds
 
-        val confidence = bestScore.coerceIn(0.0, 1.0)
+        val confidence = selectedScore.coerceIn(0.0, 1.0)
         val grid = BeatGrid(
             bpm = bpm,
             firstDownbeatSeconds = firstDownbeatSeconds,
