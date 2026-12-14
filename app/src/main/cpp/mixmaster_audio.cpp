@@ -22,6 +22,8 @@ public:
             eqHigh_[deck].store(1.0f, std::memory_order_relaxed);
             deckPlaying_[deck].store(false, std::memory_order_relaxed);
             underrunFrames_[deck].store(0, std::memory_order_relaxed);
+            flushRequested_[deck].store(0, std::memory_order_relaxed);
+            flushCompleted_[deck].store(0, std::memory_order_relaxed);
         }
     }
 
@@ -77,6 +79,26 @@ public:
         deckPlaying_[deck].store(playing, std::memory_order_release);
     }
 
+    // Caller must stop and join the deck's producer before requesting a flush.
+    // When the stream is live, the callback owns the queue read index and
+    // acknowledges the flush before the caller starts a new producer.
+    uint32_t requestDeckFlush(int deck) {
+        if (deck < 0 || deck >= kDecks) return 0;
+        if (sampleRate_.load(std::memory_order_acquire) == 0) {
+            decks_[deck].clear();
+            return 0;
+        }
+        uint32_t token = flushRequested_[deck].fetch_add(1, std::memory_order_acq_rel) + 1;
+        if (token == 0) token = flushRequested_[deck].fetch_add(1, std::memory_order_acq_rel) + 1;
+        return token;
+    }
+
+    bool isDeckFlushComplete(int deck, uint32_t token) const {
+        if (deck < 0 || deck >= kDecks) return false;
+        return token == 0 ||
+            flushCompleted_[deck].load(std::memory_order_acquire) == token;
+    }
+
     void setMix(float gainA, float gainB, float crossfade) {
         gainA_.store(std::clamp(gainA, 0.0f, 1.0f), std::memory_order_relaxed);
         gainB_.store(std::clamp(gainB, 0.0f, 1.0f), std::memory_order_relaxed);
@@ -103,6 +125,14 @@ public:
         uint32_t offset = 0;
         while (offset < frames) {
             const uint32_t block = std::min<uint32_t>(4096, frames - offset);
+            for (int deck = 0; deck < kDecks; ++deck) {
+                const uint32_t requested = flushRequested_[deck].load(std::memory_order_acquire);
+                const uint32_t completed = flushCompleted_[deck].load(std::memory_order_relaxed);
+                if (requested != completed) {
+                    decks_[deck].discardQueued();
+                    flushCompleted_[deck].store(requested, std::memory_order_release);
+                }
+            }
             const bool playingA = deckPlaying_[0].load(std::memory_order_acquire);
             const bool playingB = deckPlaying_[1].load(std::memory_order_acquire);
             const uint32_t gotA = playingA ? decks_[0].pop(a.data(), block) : 0;
@@ -150,6 +180,8 @@ private:
     std::array<std::atomic<float>, kDecks> eqHigh_{};
     std::array<std::atomic<uint32_t>, kDecks> underrunFrames_{};
     std::array<std::atomic<bool>, kDecks> deckPlaying_{};
+    std::array<std::atomic<uint32_t>, kDecks> flushRequested_{};
+    std::array<std::atomic<uint32_t>, kDecks> flushCompleted_{};
     std::atomic<float> gainA_{1.0f}, gainB_{1.0f}, crossfade_{0.5f};
     std::atomic<int32_t> sampleRate_{0};
 };
@@ -199,6 +231,14 @@ Java_com_mixmasterdj_NativeAudioEngine_nativeAvailableFrames(JNIEnv*, jobject, j
 extern "C" JNIEXPORT jint JNICALL
 Java_com_mixmasterdj_NativeAudioEngine_nativeUnderrunFrames(JNIEnv*, jobject, jint deck) {
     return static_cast<jint>(gEngine.underrunFrames(deck));
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_mixmasterdj_NativeAudioEngine_nativeRequestDeckFlush(JNIEnv*, jobject, jint deck) {
+    return static_cast<jint>(gEngine.requestDeckFlush(deck));
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_mixmasterdj_NativeAudioEngine_nativeIsDeckFlushComplete(JNIEnv*, jobject, jint deck, jint token) {
+    return gEngine.isDeckFlushComplete(deck, static_cast<uint32_t>(token)) ? JNI_TRUE : JNI_FALSE;
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_mixmasterdj_NativeAudioEngine_nativeSetEq(
