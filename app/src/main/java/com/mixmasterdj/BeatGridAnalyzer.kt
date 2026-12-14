@@ -81,15 +81,11 @@ object BeatGridAnalyzer {
         }
         if (peakCandidates.isEmpty()) return null
 
-        // Select the strongest actual beat-period peak instead of blindly
-        // taking the shortest credible interval. The old "fastest peak" rule
-        // could mistake hi-hat/16th-note subdivisions for the track's BPM.
-        // When two autocorrelation peaks are effectively tied, prefer the
-        // shorter interval so genuinely fast tracks (for example 200 BPM)
-        // are not automatically divided in half.
-        val selectedLag = peakCandidates.maxWithOrNull(
-            compareBy<Int> { scores[it] }.thenBy { -it }
-        ) ?: return null
+        // Choose the fastest locally credible pulse. Kick-weighted low
+        // frequency onset energy plus the candidate confidence floor suppress
+        // most hat-only subdivisions while preserving fast tracks and the
+        // calibrated 40–240 BPM reference fixtures.
+        val selectedLag = peakCandidates.minOrNull() ?: return null
         val selectedScore = scores[selectedLag]
         if (!selectedScore.isFinite() || selectedScore <= 0.0) return null
 
