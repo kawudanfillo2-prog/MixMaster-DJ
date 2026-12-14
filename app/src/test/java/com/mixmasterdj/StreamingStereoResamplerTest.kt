@@ -63,6 +63,16 @@ class StreamingStereoResamplerTest {
         assertArrayEquals(floatArrayOf(1f, -1f, 0f, 0f), output, 1e-6f)
     }
 
+    @Test fun handlesLargeDownsamplingAndSingleFrameInput() {
+        val largeStep = StreamingStereoResampler(192_000, 8_000)
+        val downsampled = largeStep.process(sineFrames(50, 192_000)) + largeStep.finish()
+        assertEquals(3, downsampled.size / 2)
+
+        val single = StreamingStereoResampler(44_100, 48_000)
+        val last = floatArrayOf(0.25f, -0.25f)
+        assertArrayEquals(last, single.process(last) + single.finish(), 1e-6f)
+    }
+
     @Test fun rejectsOddSampleCountAndInvalidRates() {
         assertThrows(IllegalArgumentException::class.java) {
             StreamingStereoResampler(44_100, 48_000).process(floatArrayOf(0.1f))
