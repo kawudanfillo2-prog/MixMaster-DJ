@@ -16,13 +16,13 @@ Kotlin + Jetpack Compose Android project.
 
 ## Current limitations
 This is an early beta foundation, not yet a complete VirtualDJ replacement.
-- BPM is currently manual; automatic BPM/key detection is not implemented.
+- Imported audio is decoded on a background worker (up to the first 45 seconds) for an initial mono-PCM BPM and beat-grid estimate. Manual BPM correction remains available. Key detection is not implemented.
 - BPM is not yet automatically detected; the current tempo controls are manual estimates based on a 120 BPM reference.
-- SYNC now changes playback speed as well as the displayed BPM, but does not yet detect the true source tempo, align beat phase/grid, or guarantee beat matching.
-- The waveform display is a visual placeholder, not decoded audio waveform data.
+- BEATLOCK uses the analyzed source BPM, makes the pressed deck follow the opposite deck, and calculates a rate ratio. When both grids pass the confidence threshold, it also seeks the follower to the matching beat/bar phase; otherwise it clearly falls back to Tempo Only.
+- The waveform display is still a visual placeholder, not decoded audio waveform data.
 - Advanced EQ, jog wheel, pitch bend, hot cues, FX, sampler, video mixing and recording are not implemented yet.
 - The current basic cue and 4-second loop controls are implemented, but have not yet been device-tested.
-- Device testing and Gradle build verification are still required.
+- The current BPM estimator is an initial energy-onset/autocorrelation baseline and needs validation against varied real music (including Hausa/Afrobeat, syncopation, live recordings and half/double-time ambiguity). Media3 speed adjustment currently changes playback speed and is not yet the final pitch-preserving time-stretch or shared low-latency mixer. Continuous phase-drift correction and real-device listening tests remain required.
 
 ## Build
 Open the project in Android Studio with JDK 17 and Android SDK 35 installed. Let Gradle sync, then run the `app` configuration on an Android device or emulator.
