@@ -28,6 +28,24 @@ void testAtomicBlockAndCapacity() {
     assert(ring.availableFrames() == 0);
 }
 
+void testConsumerOwnedDeckQueueFlush() {
+    PcmRing ring;
+    const float oldFrames[] = {0.1f, -0.1f, 0.2f, -0.2f, 0.3f, -0.3f};
+    assert(ring.push(oldFrames, 3));
+    assert(ring.availableFrames() == 3);
+
+    // The consumer owns discardQueued(), matching the Oboe callback contract.
+    ring.discardQueued();
+    assert(ring.availableFrames() == 0);
+
+    const float newFrames[] = {0.7f, -0.7f, 0.8f, -0.8f};
+    assert(ring.push(newFrames, 2));
+    float output[4]{};
+    assert(ring.pop(output, 2) == 2);
+    assert(near(output[0], 0.7f) && near(output[1], -0.7f));
+    assert(near(output[2], 0.8f) && near(output[3], -0.8f));
+}
+
 void testRingWraparoundOrder() {
     PcmRing ring;
     constexpr uint32_t first = 60000, discard = 50000, second = 50000;
@@ -117,6 +135,7 @@ void testEqNeutralAndBandGains() {
 int main() {
     testAtomicBlockAndCapacity();
     testRingWraparoundOrder();
+    testConsumerOwnedDeckQueueFlush();
     testSpscConcurrentOrder();
     testMixerCrossfaderEndpointsAndNeutralEq();
     testMixerUnderflowSilenceAndClipping();
