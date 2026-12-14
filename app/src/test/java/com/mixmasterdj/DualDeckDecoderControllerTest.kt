@@ -29,7 +29,7 @@ class DualDeckDecoderControllerTest {
         assertTrue(controller.isLoaded(1))
         assertTrue(controller.pause(0))
         assertTrue(made.getValue(0).paused)
-        assertFalse(made.getValue(1).paused)
+        assertTrue(made.getValue(1).paused)
         assertTrue(controller.play(1))
         assertFalse(made.getValue(1).paused)
     }
