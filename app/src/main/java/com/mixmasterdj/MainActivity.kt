@@ -283,7 +283,7 @@ fun MixMasterApp() {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, analysisStatusA, Blue, playingA, positionA, durationA, waveformA, previewSecondsA, gridA,
-                        onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
+                        onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
                         onSetCue = { cueA = playerA.currentPosition },
@@ -332,7 +332,7 @@ fun MixMasterApp() {
                         },
                         modifier = Modifier.weight(1f))
                     DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, analysisStatusB, Red, playingB, positionB, durationB, waveformB, previewSecondsB, gridB,
-                        onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
+                        onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
                         onSetCue = { cueB = playerB.currentPosition },
@@ -402,11 +402,11 @@ fun MixMasterApp() {
                     shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text("MUSIC LIBRARY", color = Color.White, fontWeight = FontWeight.Bold)
-                        FilledTonalButton(onClick = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
+                        FilledTonalButton(onClick = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                             modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.FileUpload, null); Text(" IMPORT AUDIO TO DECK A")
                         }
-                        FilledTonalButton(onClick = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
+                        FilledTonalButton(onClick = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                             modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.FileUpload, null); Text(" IMPORT AUDIO TO DECK B")
                         }
