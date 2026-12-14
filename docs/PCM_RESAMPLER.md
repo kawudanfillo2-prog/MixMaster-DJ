@@ -13,7 +13,8 @@ before they are enqueued.
 - Keeps stereo channels separate and clamps non-finite/out-of-range values.
 - Performs allocation and interpolation on a decoder worker thread, never in
   the Oboe real-time callback.
-- Flushes the final valid source endpoint at end-of-stream.
+- Flushes all output frames whose timestamps fall within the source duration;
+  EOS edge extension keeps the duration-derived output frame count exact.
 
 This is a streaming linear interpolation stage. It is not a high-quality
 band-limited resampler and it is not pitch-preserving time-stretch. A production
@@ -22,9 +23,9 @@ and measure aliasing before calling the converter studio-grade.
 
 ## Tests
 
-The unit tests check same-rate identity, 44.1-to-48 kHz and 48-to-44.1 kHz
-frame counts, chunk-boundary invariance, stereo separation, invalid sample
-handling, and invalid input rates.
+The unit tests check same-rate identity, exact 44.1-to-48 kHz and 48-to-44.1 kHz
+duration frame counts, chunk-boundary invariance, stereo separation, invalid
+sample handling, and invalid input rates.
 
 ## Integration status
 
