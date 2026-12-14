@@ -22,11 +22,37 @@ class NativeAudioEngine : NativePcmQueueSink {
     external fun nativeUnderrunFrames(deck: Int): Int
     external fun nativeSetEq(deck: Int, low: Float, mid: Float, high: Float)
     external fun nativeSetDeckPlaying(deck: Int, playing: Boolean)
+    private external fun nativeRequestDeckFlush(deck: Int): Int
+    private external fun nativeIsDeckFlushComplete(deck: Int, token: Int): Boolean
 
     /** Controls whether queued PCM for this deck should be consumed by the mixer. */
     fun setDeckPlaying(deck: Int, playing: Boolean) {
         require(deck in 0..1) { "Deck must be 0 (A) or 1 (B)" }
         nativeSetDeckPlaying(deck, playing)
+    }
+
+    /**
+     * Clears one deck after its decoder producer has stopped and joined.
+     * When Oboe is active, the audio callback performs the discard and
+     * acknowledges it before a replacement producer is allowed to enqueue.
+     */
+    fun flushDeck(deck: Int, timeoutMs: Long = 1_000L): Boolean {
+        require(deck in 0..1) { "Deck must be 0 (A) or 1 (B)" }
+        require(timeoutMs >= 0L) { "Timeout must not be negative" }
+        setDeckPlaying(deck, false)
+        val token = nativeRequestDeckFlush(deck)
+        if (token == 0) return true
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        while (!nativeIsDeckFlushComplete(deck, token)) {
+            if (System.nanoTime() >= deadline) return false
+            try {
+                Thread.sleep(1L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        return true
     }
 
     /** Buffered PCM frames available for the decoder's back-pressure loop. */
