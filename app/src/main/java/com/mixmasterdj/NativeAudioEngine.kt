@@ -21,6 +21,13 @@ class NativeAudioEngine {
     external fun nativeAvailableFrames(deck: Int): Int
     external fun nativeUnderrunFrames(deck: Int): Int
     external fun nativeSetEq(deck: Int, low: Float, mid: Float, high: Float)
+    external fun nativeSetDeckPlaying(deck: Int, playing: Boolean)
+
+    /** Controls whether queued PCM for this deck should be consumed by the mixer. */
+    fun setDeckPlaying(deck: Int, playing: Boolean) {
+        require(deck in 0..1) { "Deck must be 0 (A) or 1 (B)" }
+        nativeSetDeckPlaying(deck, playing)
+    }
 
     /** Buffered PCM frames available for the decoder's back-pressure loop. */
     fun queuedFrames(deck: Int): Int {
