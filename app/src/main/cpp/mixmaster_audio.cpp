@@ -49,6 +49,14 @@ private:
 
 class MixMasterAudio final : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
 public:
+    MixMasterAudio() {
+        for (int deck = 0; deck < kDecks; ++deck) {
+            eqLow_[deck].store(1.0f, std::memory_order_relaxed);
+            eqMid_[deck].store(1.0f, std::memory_order_relaxed);
+            eqHigh_[deck].store(1.0f, std::memory_order_relaxed);
+        }
+    }
+
     oboe::Result start() {
         if (stream_) return oboe::Result::OK;
         oboe::AudioStreamBuilder builder;
@@ -159,9 +167,9 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
     std::array<PcmRing, kDecks> decks_{};
     std::array<std::array<EqFilterState, 2>, kDecks> eqState_{};
-    std::array<std::atomic<float>, kDecks> eqLow_{{1.0f, 1.0f}};
-    std::array<std::atomic<float>, kDecks> eqMid_{{1.0f, 1.0f}};
-    std::array<std::atomic<float>, kDecks> eqHigh_{{1.0f, 1.0f}};
+    std::array<std::atomic<float>, kDecks> eqLow_{};
+    std::array<std::atomic<float>, kDecks> eqMid_{};
+    std::array<std::atomic<float>, kDecks> eqHigh_{};
     std::atomic<float> gainA_{1.0f}, gainB_{1.0f}, crossfade_{0.5f};
     std::atomic<int32_t> sampleRate_{0};
 };
