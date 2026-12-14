@@ -76,12 +76,15 @@ fun MixMasterApp() {
     var positionB by remember { mutableLongStateOf(0L) }
     var playingA by remember { mutableStateOf(false) }
     var playingB by remember { mutableStateOf(false) }
-    // BPM values are currently user-entered track estimates. Playback speed is
-    // adjusted relative to the 120 BPM reference until automatic analysis lands.
+    // Until automatic analysis is integrated, BPM values are manual source-tempo estimates.
+    // BEATLOCK keeps the playback-rate multiplier separate from the source BPM.
     var bpmA by remember { mutableFloatStateOf(120f) }
     var bpmB by remember { mutableFloatStateOf(120f) }
-    val referenceBpmA = 120f
-    val referenceBpmB = 120f
+    var rateA by remember { mutableFloatStateOf(1f) }
+    var rateB by remember { mutableFloatStateOf(1f) }
+    var loadedA by remember { mutableStateOf(false) }
+    var loadedB by remember { mutableStateOf(false) }
+    var syncMessage by remember { mutableStateOf("BEATLOCK READY • LOAD BOTH TRACKS") }
     var crossfade by remember { mutableFloatStateOf(0.5f) }
     var cueA by remember { mutableLongStateOf(0L) }
     var cueB by remember { mutableLongStateOf(0L) }
@@ -103,11 +106,17 @@ fun MixMasterApp() {
                 durationA = info.durationMs
                 positionA = 0L
                 playingA = false
+                loadedA = true
+                rateA = 1f
+                playerA.setPlaybackSpeed(1f)
             } else {
                 titleB = info.title
                 durationB = info.durationMs
                 positionB = 0L
                 playingB = false
+                loadedB = true
+                rateB = 1f
+                playerB.setPlaybackSpeed(1f)
             }
         }
     }
@@ -158,11 +167,12 @@ fun MixMasterApp() {
                     Column(Modifier.weight(1f)) {
                         Text("MixMaster DJ", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
                         Text("DUAL DECK AUDIO • BETA", color = Muted, fontSize = 10.sp)
+                        Text(syncMessage, color = Blue, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Icon(Icons.Default.Settings, null, tint = Muted)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckPanel("DECK A", titleA, bpmA, Blue, playingA, positionA, durationA,
+                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, Blue, playingA, positionA, durationA,
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
@@ -171,15 +181,39 @@ fun MixMasterApp() {
                         loopActive = loopA,
                         onLoop = { if (loopA) loopA = false else { loopStartA = playerA.currentPosition; loopA = true } },
                         onSync = {
-                            bpmA = bpmB
-                            playerA.setPlaybackSpeed((bpmB / referenceBpmA).coerceIn(0.5f, 2f))
+                            val decision = BeatlockSyncEngine.synchronize(
+                                requestedFollower = DeckSide.A,
+                                deckA = DeckSyncSnapshot(
+                                    sourceBpm = bpmA.toDouble(),
+                                    playbackRate = rateA.toDouble(),
+                                    positionSeconds = positionA / 1000.0,
+                                    durationSeconds = if (durationA > 0L) durationA / 1000.0 else Double.POSITIVE_INFINITY,
+                                    isLoaded = loadedA,
+                                    isPlaying = playingA
+                                ),
+                                deckB = DeckSyncSnapshot(
+                                    sourceBpm = bpmB.toDouble(),
+                                    playbackRate = rateB.toDouble(),
+                                    positionSeconds = positionB / 1000.0,
+                                    durationSeconds = if (durationB > 0L) durationB / 1000.0 else Double.POSITIVE_INFINITY,
+                                    isLoaded = loadedB,
+                                    isPlaying = playingB
+                                )
+                            )
+                            if (decision.canApply && decision.playbackRate != null) {
+                                rateA = decision.playbackRate.toFloat()
+                                playerA.setPlaybackSpeed(rateA)
+                                decision.seekToSeconds?.let {
+                                    val targetMs = (it * 1000.0).toLong()
+                                    playerA.seekTo(targetMs)
+                                    positionA = targetMs
+                                }
+                            }
+                            syncMessage = decision.message
                         },
-                        onBpm = {
-                            bpmA = it
-                            playerA.setPlaybackSpeed((it / referenceBpmA).coerceIn(0.5f, 2f))
-                        },
+                        onBpm = { bpmA = it },
                         modifier = Modifier.weight(1f))
-                    DeckPanel("DECK B", titleB, bpmB, Red, playingB, positionB, durationB,
+                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, Red, playingB, positionB, durationB,
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
@@ -188,13 +222,37 @@ fun MixMasterApp() {
                         loopActive = loopB,
                         onLoop = { if (loopB) loopB = false else { loopStartB = playerB.currentPosition; loopB = true } },
                         onSync = {
-                            bpmB = bpmA
-                            playerB.setPlaybackSpeed((bpmA / referenceBpmB).coerceIn(0.5f, 2f))
+                            val decision = BeatlockSyncEngine.synchronize(
+                                requestedFollower = DeckSide.B,
+                                deckA = DeckSyncSnapshot(
+                                    sourceBpm = bpmA.toDouble(),
+                                    playbackRate = rateA.toDouble(),
+                                    positionSeconds = positionA / 1000.0,
+                                    durationSeconds = if (durationA > 0L) durationA / 1000.0 else Double.POSITIVE_INFINITY,
+                                    isLoaded = loadedA,
+                                    isPlaying = playingA
+                                ),
+                                deckB = DeckSyncSnapshot(
+                                    sourceBpm = bpmB.toDouble(),
+                                    playbackRate = rateB.toDouble(),
+                                    positionSeconds = positionB / 1000.0,
+                                    durationSeconds = if (durationB > 0L) durationB / 1000.0 else Double.POSITIVE_INFINITY,
+                                    isLoaded = loadedB,
+                                    isPlaying = playingB
+                                )
+                            )
+                            if (decision.canApply && decision.playbackRate != null) {
+                                rateB = decision.playbackRate.toFloat()
+                                playerB.setPlaybackSpeed(rateB)
+                                decision.seekToSeconds?.let {
+                                    val targetMs = (it * 1000.0).toLong()
+                                    playerB.seekTo(targetMs)
+                                    positionB = targetMs
+                                }
+                            }
+                            syncMessage = decision.message
                         },
-                        onBpm = {
-                            bpmB = it
-                            playerB.setPlaybackSpeed((it / referenceBpmB).coerceIn(0.5f, 2f))
-                        },
+                        onBpm = { bpmB = it },
                         modifier = Modifier.weight(1f))
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel),
@@ -246,7 +304,7 @@ fun MixMasterApp() {
 
 @Composable
 private fun DeckPanel(
-    label: String, title: String, bpm: Float, accent: Color, playing: Boolean,
+    label: String, title: String, bpm: Float, effectiveBpm: Float, accent: Color, playing: Boolean,
     position: Long, duration: Long,
     onLoad: () -> Unit, onPlay: () -> Unit, onSeek: (Long) -> Unit,
     onSetCue: () -> Unit, onCue: () -> Unit, loopActive: Boolean, onLoop: () -> Unit,
@@ -256,12 +314,13 @@ private fun DeckPanel(
         Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, color = accent, fontWeight = FontWeight.Black)
             Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2)
-            Text("%.1f BPM".format(bpm), color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Text("%.1f BPM".format(effectiveBpm), color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Text("SOURCE BPM • MANUAL UNTIL ANALYSIS", color = Muted, fontSize = 8.sp)
             Box(Modifier.fillMaxWidth().height(38.dp).background(Color(0xFF071426), RoundedCornerShape(8.dp))
                 .border(1.dp, accent.copy(alpha = .45f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 Text("〰 〰〰 〰〰〰 〰", color = accent, fontSize = 18.sp)
             }
-            Text("PITCH / BPM (manual)", color = Muted, fontSize = 9.sp)
+            Text("SOURCE BPM SETUP (MANUAL)", color = Muted, fontSize = 9.sp)
             Slider(value = bpm, onValueChange = onBpm, valueRange = 70f..180f,
                 colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
             Text("TRACK POSITION", color = Muted, fontSize = 9.sp)
