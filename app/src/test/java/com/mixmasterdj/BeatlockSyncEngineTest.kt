@@ -47,7 +47,18 @@ class BeatlockSyncEngineTest {
     fun lowConfidenceGridFallsBackToTempoOnly() {
         val result = BeatlockSyncEngine.synchronize(
             requestedFollower = DeckSide.A,
-            deckA = deck(100.0, grid = grid(100.0, confidence = 0.4)),
+            deckA = deck(100.0, grid = grid(100.0, confidence = 0.3)),
+            deckB = deck(120.0, grid = grid(120.0))
+        )
+        assertEquals(BeatlockStatus.TEMPO_ONLY, result.status)
+        assertNull(result.seekToSeconds)
+    }
+
+    @Test
+    fun staleGridIsNotUsedForPhaseSync() {
+        val result = BeatlockSyncEngine.synchronize(
+            requestedFollower = DeckSide.A,
+            deckA = deck(105.0, grid = grid(100.0)),
             deckB = deck(120.0, grid = grid(120.0))
         )
         assertEquals(BeatlockStatus.TEMPO_ONLY, result.status)
@@ -107,11 +118,10 @@ class BeatlockSyncEngineTest {
         beatGrid = grid
     )
 
-    private fun grid(bpm: Double, confidence: Double = 0.98) =
-        BeatGrid(
-            bpm = bpm,
-            firstDownbeatSeconds = 0.0,
-            beatsPerBar = 4,
-            confidence = confidence
-        )
+    private fun grid(bpm: Double, confidence: Double = 0.98) = BeatGrid(
+        bpm = bpm,
+        firstDownbeatSeconds = 0.0,
+        beatsPerBar = 4,
+        confidence = confidence
+    )
 }
