@@ -17,14 +17,14 @@ class StreamingStereoResamplerTest {
         assertArrayEquals(input, output, 1e-6f)
     }
 
-    @Test fun converts44100To48000AtExpectedFrameCount() {
+    @Test fun converts44100To48000AtExactDurationFrameCount() {
         val input = sineFrames(4_410, 44_100)
         val resampler = StreamingStereoResampler(44_100, 48_000)
         val output = resampler.process(input) + resampler.finish()
         assertEquals(4_800, output.size / 2)
     }
 
-    @Test fun converts48000To44100AtExpectedFrameCount() {
+    @Test fun converts48000To44100AtExactDurationFrameCount() {
         val input = sineFrames(4_800, 48_000)
         val resampler = StreamingStereoResampler(48_000, 44_100)
         val output = resampler.process(input) + resampler.finish()
