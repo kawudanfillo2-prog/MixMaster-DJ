@@ -34,3 +34,15 @@ Open the project in Android Studio with JDK 17 and Android SDK 35 installed. Let
 4. Implement phase-aware BEATLOCK sync and tempo time-stretching.
 5. Add jog wheel, pitch bend, cue, loops, EQ/filter, FX, sampler and recording.
 6. Add video playback/mixing and a searchable local media library.
+
+
+## BEATLOCK synchronization design
+- Pressing SYNC on Deck A makes A follow Deck B; pressing SYNC on Deck B makes B follow Deck A.
+- The coordinator calculates the follower rate from the leader's effective BPM, rather than copying a displayed BPM number.
+- Full Beat Lock requires reliable analyzed beat grids on both tracks and aligns beat phase/bar position. Without those grids the engine reports **Tempo Only**, not full beat match.
+- The coordinator rejects missing reference tracks, missing BPM, and tempo ratios outside the configured rate range.
+- Unit tests cover both sync directions, phase alignment, low-confidence grids, missing references and out-of-range tempo ratios.
+
+See [docs/BEATLOCK_DESIGN.md](docs/BEATLOCK_DESIGN.md) for architecture, DSP choices, licensing notes and the validation plan.
+
+**Not yet complete:** automatic audio BPM/beat-grid analysis, pitch-preserving time-stretch, shared low-latency PCM mixing, continuous drift correction and real-device listening tests. The current Media3 path is an early playback backend, not a finished professional DJ engine.
