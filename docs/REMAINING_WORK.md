@@ -1,45 +1,48 @@
 # MixMaster DJ — Remaining Work and Release Gates
 
-This checklist preserves the agreed product scope. A UI control is not considered complete until its action is connected to real audio processing and verified on a device.
+This is the live scope checklist. A foundation is not marked complete until it is connected to real playback and verified on Android devices.
 
-## Implemented prototype foundations
+## Verified foundations already in the repository
 
-- [x] Android Kotlin + Jetpack Compose app foundation.
-- [x] Two independent Media3 deck players.
-- [x] Local audio/video-container picker (video is used as an audio source; no video mixing/rendering yet).
+- [x] Android Kotlin + Jetpack Compose application foundation.
+- [x] Two independent Media3 deck players and local audio/video-container selection (video currently supplies its audio track only).
 - [x] Per-deck play/pause, seek, cue point and basic 4-second loop.
-- [x] Equal-power crossfader.
+- [x] Equal-power crossfader and per-deck gain UI foundation.
 - [x] PCM decode analysis, BPM estimate, 128-bin waveform preview and provisional beat-grid markers.
-- [x] Independent bidirectional SYNC actions: A follows B; B follows A.
-- [x] Prototype tempo ratio, conditional phase/bar alignment and bounded drift follower.
-- [x] Synthetic BPM/drift regression tests and successful Android CI/debug APK artifact on the latest checked commit.
+- [x] Bidirectional BEATLOCK decision logic: A can follow B and B can follow A; prototype tempo ratio, conditional phase/bar seek and bounded drift follower.
+- [x] Oboe 1.11.0 native stereo output stream and JNI lifecycle.
+- [x] Two bounded preallocated stereo Float32 SPSC PCM queues with atomic whole-block enqueue.
+- [x] Allocation-free native callback mixer with equal-power crossfader, per-deck gain and three-band EQ DSP.
+- [x] Per-deck play gating, queue-depth and callback-underrun diagnostics.
+- [x] Host-side native regression tests for queue capacity/wraparound/concurrency, crossfader endpoints, neutral EQ, underrun silence and clipping.
+- [x] Android CI is configured to compile/run native DSP regression tests and build the Oboe library plus debug APK. Check the Actions run for the current commit before treating it as passed.
 
 ## Remaining work — 12 major work packages
 
-1. [ ] **Native shared-clock audio engine:** Oboe/AAudio output, one stereo mixer clock, preallocated PCM queues, underrun diagnostics and device route handling.
-2. [ ] **Pitch-preserving time-stretch:** tempo changes without changing singer/instrument pitch; transient and sound-quality tests.
-3. [ ] **Production BEATLOCK integration:** move sync correction into audio-frame timing, stable phase lock, bar/downbeat handling, leader changes, rate limits and no audible speed pumping.
-4. [ ] **Professional beat analysis:** stronger onset/spectral-flux analysis, harmonic tempo disambiguation, confidence scoring and BPM range validation on real Hausa/Afrobeat tracks.
-5. [ ] **Editable beat grid:** manual beat/downbeat adjustment, re-analysis, saved grid metadata and grid correction UI.
+1. [ ] **Connect native audio to real decks:** Media3 is still the audible playback path. Add per-deck compressed-media decode workers feeding the native PCM queues, lifecycle/back-pressure handling and safe track replacement.
+2. [ ] **Pitch-preserving time-stretch:** integrate a suitable processor (for example SoundTouch after license review) so tempo changes do not change singer/instrument pitch; add transient and sound-quality tests.
+3. [ ] **Production BEATLOCK integration:** move tempo and phase correction into the shared audio-frame clock; stable phase/bar/downbeat lock, leader changes, rate limits, no audible speed pumping and bidirectional tests.
+4. [ ] **Professional beat analysis:** strengthen onset/spectral-flux analysis, harmonic tempo disambiguation and confidence scoring; validate on real Hausa/Afrobeat, sparse intros, syncopation and live tracks.
+5. [ ] **Editable beat grid:** manual beat/downbeat adjustment, re-analysis, saved grid metadata and correction UI.
 6. [ ] **Full waveform and transport display:** long-track waveform navigation, zoom/overview, beat markers, accurate playhead and cue markers.
-7. [ ] **Jog wheels and scratching:** touch/drag platter, pitch bend, nudge, scratch audio behavior and responsive gesture handling.
-8. [ ] **Pitch controls:** pitch fader, fine nudge and safe range behavior connected to the native time-stretch path.
-9. [ ] **Mixer and EQ:** per-deck gain, 3-band EQ, filters, channel meters, clipping protection and headphone cue monitoring.
+7. [ ] **Jog wheels and scratching:** touch/drag platter, pitch bend, nudge and actual scratch audio behavior with responsive gestures.
+8. [ ] **Pitch controls:** pitch fader, fine nudge and safe pitch range connected to native time-stretch.
+9. [ ] **Complete mixer and monitoring:** verify per-deck gain/EQ in the audible native path; add filters, channel meters, clipping protection and headphone cue monitoring.
 10. [ ] **Performance tools:** hot cues, loop lengths/roll, quantize, slip mode and sampler pads.
 11. [ ] **Effects and recording:** usable FX chain, sample/record controls, mix capture, WAV/MP3 export and storage permissions.
 12. [ ] **Video mixing and library:** actual video rendering/mixing, playlists, library search/sort, metadata/artwork and persistent track analysis.
 
 ## Release verification gates
 
-- [ ] Unit tests for sync decisions, beat-grid math, decoder edge cases and mixer DSP.
-- [ ] Android CI builds debug and release variants.
+- [ ] Unit tests for sync decisions, beat-grid math, decoder edge cases, time-stretch and mixer DSP.
+- [ ] Android CI builds debug and release variants on the latest commit.
 - [ ] Real-device tests on more than one Android chipset and audio route.
 - [ ] Long-duration dual-deck playback with no audible dropouts or runaway drift.
-- [ ] Listening tests on labeled real-world tracks, including Hausa/Afrobeat, syncopated percussion, sparse intros, live recordings and tempo changes.
-- [ ] Verify all controls on the UI are functional; hide or disable anything not yet implemented.
+- [ ] Listening tests on labeled real-world Hausa/Afrobeat tracks and other challenging material.
+- [ ] Verify every visible control is functional; hide or disable controls not yet implemented.
 - [ ] Review third-party licenses/notices before release.
-- [ ] Produce and install a signed release APK/AAB and complete a final acceptance test.
+- [ ] Produce and install a signed release APK/AAB and complete final acceptance testing.
 
 ## Important status note
 
-The current app is still a functional prototype, not a finished professional DJ application. Media3 playback-speed changes alter pitch; they are not a replacement for pitch-preserving DJ time-stretch. The current beat grid and phase controller are preliminary and need real-track listening/device validation. The latest checked GitHub Actions run for commit `bff2e852a0473ebf8b1ee477f4aec5bc1855f1c0` passed both Android build and Android CI and produced a debug APK artifact; this does not prove production audio quality.
+The app remains a prototype, not a finished professional DJ application. The native Oboe mixer and DSP foundations exist, but they are not yet the audible playback path for Deck A and Deck B. Media3 playback-speed changes alter pitch and are not a substitute for DJ time-stretch. The BEATLOCK decision/controller is preliminary until it is connected to native sample-clock timing and validated by listening/device tests. Do not claim a production audio feature is complete based only on a successful compile or synthetic unit test.
