@@ -21,6 +21,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify native PCM queue and mixer DSP
+        run: |
+          g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror \
+            -Iapp/src/main/cpp \
+            app/src/test/cpp/audio_dsp_test.cpp \
+            -o /tmp/mixmaster_audio_dsp_test
+          /tmp/mixmaster_audio_dsp_test
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
