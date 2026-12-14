@@ -2,47 +2,53 @@
 
 Kotlin + Jetpack Compose Android project.
 
-## Implemented so far
-- Dark two-deck DJ interface.
-- Separate Deck A and Deck B controls.
-- Import a local audio file into either deck using Android's document picker.
-- Independent play/pause for both decks using AndroidX Media3 ExoPlayer.
-- Per-deck temporary cue point: SET CUE stores the current position; CUE returns to it.
-- Per-deck 4-second loop toggle using the current playback position as loop start.
-- Equal-power crossfader blends both decks more smoothly.
-- Manual BPM target controls also adjust each deck's Media3 playback speed.
-- Each deck's SYNC button applies the other deck's displayed BPM to its own playback speed (relative to a 120 BPM reference).
-- Manual BPM controls and independent SYNC buttons (copy the other deck's displayed BPM).
+## BEATLOCK: intended behavior
 
-## Current limitations
-This is an early beta foundation, not yet a complete VirtualDJ replacement.
-- Imported audio is decoded on a background worker (up to the first 45 seconds) for an initial mono-PCM BPM and beat-grid estimate. Manual BPM correction remains available. Key detection is not implemented.
-- BPM is not yet automatically detected; the current tempo controls are manual estimates based on a 120 BPM reference.
-- BEATLOCK uses the analyzed source BPM, makes the pressed deck follow the opposite deck, calculates a rate ratio and snaps beat/bar phase when both grids are reliable. While both decks play, a prototype bounded phase-drift correction loop gently trims the follower speed. Without reliable grids the engine reports Tempo Only.
-- The waveform display is still a visual placeholder, not decoded audio waveform data.
-- Advanced EQ, jog wheel, pitch bend, hot cues, FX, sampler, video mixing and recording are not implemented yet.
-- The current basic cue and 4-second loop controls are implemented, but have not yet been device-tested.
-- The current BPM estimator is an initial energy-onset/autocorrelation baseline and needs validation against varied real music (including Hausa/Afrobeat, syncopation, live recordings and half/double-time ambiguity). Media3 speed adjustment currently changes playback speed and is not yet the final pitch-preserving time-stretch or shared low-latency mixer. Continuous phase-drift correction and real-device listening tests remain required.
+- Pressing **SYNC on Deck A** makes A follow B.
+- Pressing **SYNC on Deck B** makes B follow A.
+- The selected follower changes its playback-rate multiplier to match the leader's effective BPM.
+- When both beat grids are trustworthy, BEATLOCK also aligns fractional beat phase and bar position.
+- When grid confidence is not sufficient, the app may match tempo only and must not label the result as full Beat Lock.
+- If the reference deck, BPM, or allowable tempo range is invalid, the engine refuses to guess.
+
+## Current implemented features
+
+- Dark two-deck Compose interface.
+- Import a local audio file into either deck using Android's document picker.
+- Independent play/pause, seek, temporary cue point and 4-second loop controls.
+- Equal-power crossfader.
+- Audio decoding through Android MediaExtractor/MediaCodec for the initial BPM/beat-grid estimate.
+- Independent Deck A / Deck B SYNC buttons.
+- Tempo ratio calculation, phase/bar alignment when grids pass confidence checks, and a bounded phase-drift follower controller.
+
+## Calibration and verification
+
+BEATLOCK is deterministic DSP/control software, not a conversational AI model. It is not trained by adding instructions to it. It is calibrated and validated against known audio fixtures: tempos across the supported range, half/double-time patterns, offset downbeats, noise, syncopation and drift cases.
+
+The current regression suite includes synthetic click tracks across 70–160 BPM and phase-drift direction/deadband checks. This is a calibration baseline, not proof of professional-grade performance on every real track. Real Hausa/Afrobeat recordings, live recordings, changing tempos, intros/outros, vocals and syncopated percussion still need a larger reference corpus and listening tests.
+
+## Audio-engine decision
+
+BEATLOCK follows the established DJ leader/follower pattern: one deck is the reference, and the deck whose SYNC button was pressed follows its tempo and beat-grid phase. Serato documents the same user-visible distinction between tempo-only sync and beat sync with grid/bar alignment; Mixxx publishes an open EngineSync master/follower architecture. MixMaster's Kotlin engine is independently written and does not copy their source code.
+
+The current Media3 playback backend is an early prototype. The production target is:
+- **Oboe/AAudio** for a shared, low-latency Android audio output clock.
+- **SoundTouch** or another properly evaluated time-stretch processor for tempo changes that preserve musical pitch.
+- A single PCM mixer clock for both decks, with per-deck gain/EQ and an equal-power crossfader.
+
+Before bundling SoundTouch, review its LGPL obligations and provide the corresponding notices/source access required for distribution. Do not mistake simple Media3 playback-speed changes for final pitch-preserving DJ time-stretch.
+
+## Not yet complete
+
+- Full native Oboe/AAudio shared-clock mixer.
+- Production pitch-preserving time-stretch.
+- A professionally validated spectral-flux beat tracker and user-editable beat/downbeat grid.
+- Accurate beat waveform rendering.
+- Sample-accurate continuous phase correction and real-device listening tests.
+- Full EQ/filter, jog wheel, pitch bend, hot cues, FX, sampler, recording and video mixing.
 
 ## Build
-Open the project in Android Studio with JDK 17 and Android SDK 35 installed. Let Gradle sync, then run the `app` configuration on an Android device or emulator.
 
-## Roadmap
-1. Verify dual-deck playback on real Android devices and improve audio focus/latency.
-2. Decode audio metadata and generate real waveform data.
-3. Add BPM detection and beat-grid estimation.
-4. Implement phase-aware BEATLOCK sync and tempo time-stretching.
-5. Add jog wheel, pitch bend, cue, loops, EQ/filter, FX, sampler and recording.
-6. Add video playback/mixing and a searchable local media library.
+Open the project in Android Studio with JDK 17 and Android SDK 35 installed. Let Gradle sync, then run the `app` configuration on a real Android device or emulator.
 
-
-## BEATLOCK synchronization design
-- Pressing SYNC on Deck A makes A follow Deck B; pressing SYNC on Deck B makes B follow Deck A.
-- The coordinator calculates the follower rate from the leader's effective BPM, rather than copying a displayed BPM number.
-- Full Beat Lock requires reliable analyzed beat grids on both tracks and aligns beat phase/bar position. Without those grids the engine reports **Tempo Only**, not full beat match.
-- The coordinator rejects missing reference tracks, missing BPM, and tempo ratios outside the configured rate range.
-- Unit tests cover both sync directions, phase alignment, low-confidence grids, missing references and out-of-range tempo ratios.
-
-See [docs/BEATLOCK_DESIGN.md](docs/BEATLOCK_DESIGN.md) for architecture, DSP choices, licensing notes and the validation plan.
-
-**Not yet complete:** automatic audio BPM/beat-grid analysis, pitch-preserving time-stretch, shared low-latency PCM mixing, continuous drift correction and real-device listening tests. The current Media3 path is an early playback backend, not a finished professional DJ engine.
+See [docs/BEATLOCK_DESIGN.md](docs/BEATLOCK_DESIGN.md) for the design, analysis choices and calibration plan.
