@@ -12,12 +12,12 @@ data class BeatlockDriftCorrection(
 )
 
 /**
- * Gentle follower-rate controller. It never changes the leader.
+ * Bounded outer phase loop for the current Media3 prototype.
  *
- * It measures the fractional-beat phase difference and makes a bounded
- * temporary rate trim to reduce drift. This is an outer control loop; a
- * professional native audio backend should run it against a shared output
- * clock and apply smoother, higher-resolution time-stretch control.
+ * The follower alone receives a temporary rate trim. A small deadband avoids
+ * constantly changing speed when the decks are already close enough. The
+ * production shared-clock/low-latency engine should replace this 500 ms
+ * Media3-playhead loop with higher-resolution native time-stretch control.
  */
 object BeatlockDriftController {
     fun correct(
@@ -28,11 +28,13 @@ object BeatlockDriftController {
         minPlaybackRate: Double = BeatlockSyncEngine.DEFAULT_MIN_RATE,
         maxPlaybackRate: Double = BeatlockSyncEngine.DEFAULT_MAX_RATE,
         horizonBeats: Double = 8.0,
-        maxCorrectionFraction: Double = 0.02
+        maxCorrectionFraction: Double = 0.02,
+        phaseDeadbandBeats: Double = 0.015
     ): BeatlockDriftCorrection? {
         if (!leader.isLoaded || !follower.isLoaded) return null
+        if (!leader.isPlaying || !follower.isPlaying) return null
         if (!leaderGrid.isUsable() || !followerGrid.isUsable()) return null
-        if (horizonBeats <= 0.0 || maxCorrectionFraction <= 0.0) return null
+        if (horizonBeats <= 0.0 || maxCorrectionFraction <= 0.0 || phaseDeadbandBeats < 0.0) return null
 
         val leaderBpm = leader.sourceBpm?.takeIf { it.isFinite() && it in 40.0..240.0 } ?: return null
         val followerBpm = follower.sourceBpm?.takeIf { it.isFinite() && it in 40.0..240.0 } ?: return null
@@ -51,8 +53,11 @@ object BeatlockDriftController {
         if (phaseError < -0.5) phaseError += 1.0
 
         // Follower ahead => slow slightly. Follower behind => speed slightly.
-        val correction = (-phaseError / horizonBeats)
-            .coerceIn(-maxCorrectionFraction, maxCorrectionFraction)
+        val correction = if (abs(phaseError) <= phaseDeadbandBeats) {
+            0.0
+        } else {
+            (-phaseError / horizonBeats).coerceIn(-maxCorrectionFraction, maxCorrectionFraction)
+        }
         val targetRate = (baseRate * (1.0 + correction))
             .coerceIn(minPlaybackRate, maxPlaybackRate)
 
