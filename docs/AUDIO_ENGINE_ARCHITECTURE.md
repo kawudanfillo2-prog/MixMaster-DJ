@@ -37,6 +37,15 @@ The Oboe callback is a real-time path. It must not:
 
 All buffers and processing state should be prepared before audio starts. Deck decoders and beat analysis run on worker threads. The callback performs only bounded PCM reads, time-stretch processing that has been benchmarked for the device, gain/EQ and mixing. Underflow/overrun counters must be visible to diagnostics.
 
+## Current implementation progress
+
+- [x] Added Oboe 1.11.0 Prefab dependency and CMake native build wiring.
+- [x] Added a native Oboe low-latency stereo output stream.
+- [x] Added two bounded preallocated stereo PCM queues and callback-side equal-power gain/crossfade mixing.
+- [x] Added a Kotlin JNI facade for stream lifecycle, PCM enqueue, mixer controls and actual output sample-rate reporting.
+- [ ] Connect compressed-media decoders and pitch-preserving time-stretch to the PCM queues.
+- [ ] Route the audible Deck A/Deck B playback path through this native mixer. Until then, Media3 remains the audible playback implementation.
+
 ## Implementation phases
 
 1. **Native output proof:** add Oboe through its official Maven prefab package and build a minimal JNI output stream. Verify stream open/reopen, route changes, sample rate, callback continuity and Android CI.
