@@ -116,8 +116,11 @@ public:
         return oboe::DataCallbackResult::Continue;
     }
 
+    void onErrorBeforeClose(oboe::AudioStream*, oboe::Result) override {}
+
     void onErrorAfterClose(oboe::AudioStream*, oboe::Result) override {
         stream_.reset();
+        sampleRate_.store(0, std::memory_order_release);
     }
 
 private:
