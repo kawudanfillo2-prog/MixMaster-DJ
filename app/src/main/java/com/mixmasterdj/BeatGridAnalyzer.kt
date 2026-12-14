@@ -81,11 +81,15 @@ object BeatGridAnalyzer {
         }
         if (peakCandidates.isEmpty()) return null
 
-        // Choose the fastest credible pulse. Slower autocorrelation peaks are
-        // often exact half/quarter-tempo harmonics (e.g. a 160 BPM kick pattern
-        // also correlates strongly at 80 and 40 BPM). The hybrid low-frequency
-        // onset weighting and confidence floor reject most hat-only subdivisions.
-        val selectedLag = peakCandidates.minOrNull() ?: return null
+        // Select the strongest actual beat-period peak instead of blindly
+        // taking the shortest credible interval. The old "fastest peak" rule
+        // could mistake hi-hat/16th-note subdivisions for the track's BPM.
+        // When two autocorrelation peaks are effectively tied, prefer the
+        // shorter interval so genuinely fast tracks (for example 200 BPM)
+        // are not automatically divided in half.
+        val selectedLag = peakCandidates.maxWithOrNull(
+            compareBy<Int> { scores[it] }.thenBy { -it }
+        ) ?: return null
         val selectedScore = scores[selectedLag]
         if (!selectedScore.isFinite() || selectedScore <= 0.0) return null
 

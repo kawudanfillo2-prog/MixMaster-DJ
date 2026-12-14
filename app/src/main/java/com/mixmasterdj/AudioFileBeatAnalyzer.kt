@@ -9,6 +9,7 @@ import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
@@ -19,7 +20,7 @@ import kotlin.math.min
  * track import remains responsive and memory use is bounded.
  */
 object AudioFileBeatAnalyzer {
-    private const val MAX_ANALYSIS_SECONDS = 60
+    private const val MAX_ANALYSIS_SECONDS = 75
 
     suspend fun analyze(context: Context, uri: Uri): BeatGridAnalyzer.Result? =
         withContext(Dispatchers.IO) {
@@ -154,10 +155,34 @@ object AudioFileBeatAnalyzer {
             if (sampleCount == 0 || outputSampleRate <= 0) {
                 null
             } else {
-                BeatGridAnalyzer.analyze(
-                    monoPcm = monoSamples.copyOf(sampleCount),
-                    sampleRate = outputSampleRate
-                )
+                val decoded = monoSamples.copyOf(sampleCount)
+                // Analyze multiple separated portions instead of assuming the
+                // song intro contains the strongest, most representative beat.
+                // A 24-second window is long enough for a stable tempo estimate
+                // while keeping the FFT/autocorrelation workload bounded.
+                val windowFrames = min(sampleCount, outputSampleRate * 24)
+                val lastStart = (sampleCount - windowFrames).coerceAtLeast(0)
+                val starts = listOf(0, lastStart / 2, lastStart).distinct()
+                val candidates = starts.mapNotNull { start ->
+                    val end = start + windowFrames
+                    val result = BeatGridAnalyzer.analyze(
+                        monoPcm = decoded.copyOfRange(start, end),
+                        sampleRate = outputSampleRate
+                    ) ?: return@mapNotNull null
+                    val offsetSeconds = start.toDouble() / outputSampleRate
+                    result.copy(
+                        grid = result.grid.copy(
+                            firstDownbeatSeconds = result.grid.firstDownbeatSeconds + offsetSeconds
+                        )
+                    )
+                }
+                // Prefer tempo estimates that recur in more than one portion;
+                // otherwise use the clearest confidence result. This helps avoid
+                // one-off intro fills and unusual breakdowns dominating BPM.
+                candidates.maxByOrNull { candidate ->
+                    val agreement = candidates.count { abs(it.bpm - candidate.bpm) <= 1.5 }
+                    candidate.confidence + agreement * 0.045
+                }
             }
         } catch (_: Exception) {
             null
