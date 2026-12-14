@@ -33,6 +33,28 @@ class BeatlockSyncEngineTest {
     }
 
     @Test
+    fun syncUsesEachTrackOwnDetectedTempoInEitherDirection() {
+        val deckASourceBpm = 87.5
+        val deckBSourceBpm = 137.25
+
+        val aFollowsB = BeatlockSyncEngine.synchronize(
+            requestedFollower = DeckSide.A,
+            deckA = deck(deckASourceBpm),
+            deckB = deck(deckBSourceBpm)
+        )
+        assertEquals(deckBSourceBpm, aFollowsB.leaderEffectiveBpm!!, 0.0001)
+        assertEquals(deckASourceBpm, aFollowsB.followerSourceBpm!!, 0.0001)
+        assertEquals(deckBSourceBpm / deckASourceBpm, aFollowsB.playbackRate!!, 0.0001)
+
+        val bFollowsA = BeatlockSyncEngine.synchronize(
+            requestedFollower = DeckSide.B,
+            deckA = deck(deckASourceBpm),
+            deckB = deck(deckBSourceBpm)
+        )
+        assertEquals(deckASourceBpm / deckBSourceBpm, bFollowsA.playbackRate!!, 0.0001)
+    }
+
+    @Test
     fun highConfidenceGridsProducePhaseAlignedBeatLock() {
         val result = BeatlockSyncEngine.synchronize(
             requestedFollower = DeckSide.A,
