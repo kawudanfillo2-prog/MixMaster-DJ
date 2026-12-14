@@ -32,6 +32,7 @@ Move the final two-deck audio path away from two independent high-level players 
 
 - [x] Initial per-deck MediaExtractor/MediaCodec decode worker feeds PCM converter, sample-rate conversion and bounded native queue writer.
 - [x] Per-deck queue flush request/ack protocol lets the audio callback discard old queued frames after its producer has stopped.
+- [x] Oboe stream start/stop control calls are serialized so two deck workers cannot race while opening the single shared output stream.
 - [ ] Wire decoder workers to Compose transport and verify simultaneous audible Deck A/Deck B playback through Oboe.
 - [ ] Connect pitch-preserving time-stretch to the PCM queues.
 - [ ] Route all audible Deck A and Deck B playback through this native mixer. Media3 remains the audible playback implementation until the Compose transport is wired to the decoder workers.
