@@ -75,7 +75,7 @@ class BeatGridAnalyzerTest {
                 val index = hatStart + i
                 if (index < samples.size) {
                     val noise = if ((i * 17 + beat * 13) % 7 < 3) 1.0 else -1.0
-                    samples[index] += (0.045 * noise * kotlin.math.exp(-i / 8.0)).toFloat()
+                    samples[index] += (0.16 * noise * kotlin.math.exp(-i / 8.0)).toFloat()
                 }
             }
             beatTime += beatPeriod

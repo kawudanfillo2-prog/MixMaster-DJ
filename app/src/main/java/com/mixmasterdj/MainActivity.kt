@@ -21,6 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
@@ -48,7 +52,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class TrackInfo(val title: String, val durationMs: Long)
+private data class TrackInfo(val title: String, val durationMs: Long, val isVideo: Boolean)
 
 private fun readTrackInfo(context: android.content.Context, uri: Uri): TrackInfo {
     val retriever = MediaMetadataRetriever()
@@ -59,9 +63,16 @@ private fun readTrackInfo(context: android.content.Context, uri: Uri): TrackInfo
             ?: (uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded audio")
         val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
             ?.toLongOrNull() ?: 0L
-        TrackInfo(title, duration)
+        val isVideo = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)
+            ?.equals("yes", ignoreCase = true) == true ||
+            context.contentResolver.getType(uri)?.startsWith("video/") == true
+        TrackInfo(title, duration, isVideo)
     } catch (_: Exception) {
-        TrackInfo(uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded audio", 0L)
+        TrackInfo(
+            uri.lastPathSegment?.substringAfterLast('/') ?: "Loaded media",
+            0L,
+            context.contentResolver.getType(uri)?.startsWith("video/") == true
+        )
     } finally {
         runCatching { retriever.release() }
     }
@@ -93,6 +104,8 @@ fun MixMasterApp() {
     var rateB by remember { mutableFloatStateOf(1f) }
     var loadedA by remember { mutableStateOf(false) }
     var loadedB by remember { mutableStateOf(false) }
+    var videoA by remember { mutableStateOf(false) }
+    var videoB by remember { mutableStateOf(false) }
     var bpmReadyA by remember { mutableStateOf(false) }
     var bpmReadyB by remember { mutableStateOf(false) }
     var gridA by remember { mutableStateOf<BeatGrid?>(null) }
@@ -136,6 +149,7 @@ fun MixMasterApp() {
                 positionA = 0L
                 playingA = false
                 loadedA = true
+                videoA = info.isVideo
                 rateA = 1f
                 bpmReadyA = false
                 gridA = null
@@ -165,6 +179,7 @@ fun MixMasterApp() {
                 positionB = 0L
                 playingB = false
                 loadedB = true
+                videoB = info.isVideo
                 rateB = 1f
                 bpmReadyB = false
                 gridB = null
@@ -294,11 +309,11 @@ fun MixMasterApp() {
     MaterialTheme(colorScheme = darkColorScheme(background = Back, surface = Panel, primary = Blue)) {
         Surface(Modifier.fillMaxSize(), color = Back) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 TopHeader(
-                    modifier = Modifier.fillMaxWidth().height(34.dp),
+                    modifier = Modifier.fillMaxWidth().height(32.dp),
                     onLibrary = { selectedLibrary = "Music Library" },
                     onPlaylist = { selectedLibrary = "Playlists"; uiNotice = "PLAYLIST VIEW SELECTED" },
                     onHistory = { selectedLibrary = "History"; uiNotice = "HISTORY VIEW SELECTED" },
@@ -328,6 +343,7 @@ fun MixMasterApp() {
                         "A", titleA, bpmA, bpmA * rateA, rateA, gainA, { gainA = it },
                         analysisStatusA, bpmReadyA, Blue, playingA, positionA, durationA,
                         waveformA, previewSecondsA, gridA,
+                        player = playerA, isVideo = videoA,
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
@@ -388,6 +404,7 @@ fun MixMasterApp() {
                         "B", titleB, bpmB, bpmB * rateB, rateB, gainB, { gainB = it },
                         analysisStatusB, bpmReadyB, Red, playingB, positionB, durationB,
                         waveformB, previewSecondsB, gridB,
+                        player = playerB, isVideo = videoB,
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
@@ -464,7 +481,7 @@ fun MixMasterApp() {
                     )
                 }
                 BottomBar(
-                    modifier = Modifier.fillMaxWidth().height(27.dp),
+                    modifier = Modifier.fillMaxWidth().height(25.dp),
                     notice = uiNotice.ifBlank { syncMessage },
                     recording = recording,
                     onAutoMix = {
@@ -612,6 +629,7 @@ private fun DeckPanel(
     label: String, title: String, bpm: Float, effectiveBpm: Float, pitchRate: Float, channelGain: Float, onGain: (Float) -> Unit,
     analysisStatus: String, bpmReady: Boolean, accent: Color, playing: Boolean,
     position: Long, duration: Long, waveform: List<Float>, analyzedSeconds: Float, beatGrid: BeatGrid?,
+    player: ExoPlayer, isVideo: Boolean,
     onLoad: () -> Unit, onPlay: () -> Unit, onSeek: (Long) -> Unit,
     onSetCue: () -> Unit, onCue: () -> Unit, loopActive: Boolean, onLoop: () -> Unit,
     onSync: () -> Unit, onBpm: (Float) -> Unit, onPitch: (Float) -> Unit, modifier: Modifier = Modifier
@@ -620,7 +638,7 @@ private fun DeckPanel(
         modifier = modifier.border(1.4.dp, accent.copy(alpha = 0.95f), RoundedCornerShape(10.dp)),
         color = Color(0xFF071326), shape = RoundedCornerShape(10.dp)
     ) {
-        Column(Modifier.fillMaxSize().padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxSize().padding(2.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(
                 Modifier.fillMaxWidth().height(37.dp).background(Color(0xFF0A1930), RoundedCornerShape(6.dp)).clickable(onClick = onLoad).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -650,31 +668,63 @@ private fun DeckPanel(
                     MiniDeckButton(if (loopActive) "LOOP ✓" else "LOOP", accent, onLoop)
                     MiniDeckButton("HOT CUES", accent, onSetCue)
                 }
-                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxHeight().aspectRatio(1f)) {
-                        val c = Offset(size.width / 2f, size.height / 2f)
-                        val r = size.minDimension * .46f
-                        drawCircle(Color(0xFF020712), r, c)
-                        drawCircle(accent.copy(alpha = .92f), r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.5f))
-                        drawCircle(Color(0xFF172A44), r * .86f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f))
-                        drawCircle(accent.copy(alpha = .34f), r * .69f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
-                        for (i in 0 until 64) {
-                            val angle = i * (Math.PI / 32.0)
-                            val inner = if (i % 4 == 0) r * .72f else r * .80f
-                            val outer = r * .92f
-                            drawLine(
-                                accent.copy(alpha = if (i % 4 == 0) .95f else .36f),
-                                Offset(c.x + kotlin.math.cos(angle).toFloat() * inner, c.y + kotlin.math.sin(angle).toFloat() * inner),
-                                Offset(c.x + kotlin.math.cos(angle).toFloat() * outer, c.y + kotlin.math.sin(angle).toFloat() * outer),
-                                if (i % 4 == 0) 1.8f else .8f
-                            )
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, accent.copy(alpha = .72f), RoundedCornerShape(8.dp))
+                        .background(Color(0xFF020611)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isVideo) {
+                        AndroidView(
+                            factory = { viewContext ->
+                                PlayerView(viewContext).apply {
+                                    useController = false
+                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    player = player
+                                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            update = { view -> if (view.player !== player) view.player = player }
+                        )
+                        Text(
+                            "VIDEO • DECK $label",
+                            color = Color.White,
+                            fontSize = 6.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.TopStart)
+                                .padding(3.dp)
+                                .background(accent.copy(alpha = .82f), RoundedCornerShape(3.dp))
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    } else {
+                        Canvas(Modifier.fillMaxHeight().aspectRatio(1f)) {
+                            val c = Offset(size.width / 2f, size.height / 2f)
+                            val r = size.minDimension * .46f
+                            drawCircle(accent.copy(alpha = .08f), r * 1.12f, c)
+                            drawCircle(Color(0xFF020712), r, c)
+                            drawCircle(accent.copy(alpha = .98f), r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f))
+                            drawCircle(Color(0xFF172A44), r * .86f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f))
+                            drawCircle(accent.copy(alpha = .46f), r * .69f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f))
+                            for (i in 0 until 64) {
+                                val angle = i * (Math.PI / 32.0)
+                                val inner = if (i % 4 == 0) r * .72f else r * .80f
+                                val outer = r * .92f
+                                drawLine(
+                                    accent.copy(alpha = if (i % 4 == 0) .98f else .44f),
+                                    Offset(c.x + kotlin.math.cos(angle).toFloat() * inner, c.y + kotlin.math.sin(angle).toFloat() * inner),
+                                    Offset(c.x + kotlin.math.cos(angle).toFloat() * outer, c.y + kotlin.math.sin(angle).toFloat() * outer),
+                                    if (i % 4 == 0) 1.8f else .8f
+                                )
+                            }
+                            drawCircle(Color(0xFF050B17), r * .42f, c)
+                            drawCircle(accent.copy(alpha = .98f), r * .42f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.8f))
                         }
-                        drawCircle(Color(0xFF050B17), r * .42f, c)
-                        drawCircle(accent.copy(alpha = .9f), r * .42f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f))
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Headphones, null, tint = accent, modifier = Modifier.size(23.dp))
-                        Text("JOG", color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.Headphones, null, tint = accent, modifier = Modifier.size(23.dp))
+                            Text("JOG", color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Column(Modifier.width(34.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -732,7 +782,7 @@ private fun MiniDeckButton(text: String, accent: Color, onClick: () -> Unit, act
     Box(
         Modifier.fillMaxWidth().height(17.dp)
             .border(1.dp, accent.copy(alpha = if (active) .95f else .5f), RoundedCornerShape(4.dp))
-            .background(if (active) accent.copy(alpha = .22f) else Color(0xFF030B17), RoundedCornerShape(4.dp))
+            .background(if (active) accent.copy(alpha = .34f) else Color(0xFF030B17), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

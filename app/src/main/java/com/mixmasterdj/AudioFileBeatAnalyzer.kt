@@ -16,7 +16,7 @@ import kotlin.math.min
  * Decodes the audio stream of a selected local media URI to mono Float PCM,
  * then passes it to the BEATLOCK beat-grid analyzer.
  *
- * Decoding runs on Dispatchers.IO and is limited to the first 45 seconds so
+ * Decoding runs on Dispatchers.IO and is limited to the first 75 seconds so
  * track import remains responsive and memory use is bounded.
  */
 object AudioFileBeatAnalyzer {
@@ -118,11 +118,17 @@ object AudioFileBeatAnalyzer {
                                         maxFrames - sampleCount
                                     )
                                     repeat(frames) {
-                                        var sum = 0.0
+                                        var strongestChannel = 0.0
                                         repeat(outputChannels) {
-                                            sum += pcm.get().toDouble() / 32768.0
+                                            val channelSample = pcm.get().toDouble() / 32768.0
+                                            // A simple L+R average can cancel a bass/kick
+                                            // when stereo channels are out of phase. For BPM
+                                            // analysis, retain the strongest channel sample.
+                                            if (abs(channelSample) > abs(strongestChannel)) {
+                                                strongestChannel = channelSample
+                                            }
                                         }
-                                        monoSamples[sampleCount++] = (sum / outputChannels).toFloat()
+                                        monoSamples[sampleCount++] = strongestChannel.toFloat()
                                     }
                                 }
                                 AudioFormat.ENCODING_PCM_FLOAT -> {
@@ -132,11 +138,14 @@ object AudioFileBeatAnalyzer {
                                         maxFrames - sampleCount
                                     )
                                     repeat(frames) {
-                                        var sum = 0.0
+                                        var strongestChannel = 0.0
                                         repeat(outputChannels) {
-                                            sum += pcm.get().toDouble()
+                                            val channelSample = pcm.get().toDouble().coerceIn(-1.0, 1.0)
+                                            if (abs(channelSample) > abs(strongestChannel)) {
+                                                strongestChannel = channelSample
+                                            }
                                         }
-                                        monoSamples[sampleCount++] = (sum / outputChannels).toFloat()
+                                        monoSamples[sampleCount++] = strongestChannel.toFloat()
                                     }
                                 }
                                 else -> throw IllegalArgumentException(

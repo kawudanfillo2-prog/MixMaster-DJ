@@ -10,11 +10,13 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Offline BPM/beat-grid analyzer for decoded mono PCM.
+ * Multi-feature offline BPM and beat-grid analysis.
  *
- * Uses a hybrid onset envelope: low-frequency energy rises (kick/bass attacks)
- * plus positive spectral flux (snare, clap, hats and other transients). The
- * onset envelope is autocorrelated over the complete supported tempo range.
+ * The analyzer keeps low-frequency kick/bass onsets separate from broadband
+ * spectral transients. This prevents loud hi-hats and subdivisions from
+ * automatically winning over the underlying kick pulse. Tempo candidates are
+ * ranked using normalized autocorrelation from both features, and the beat
+ * phase is fitted primarily against the low-frequency pulse.
  */
 object BeatGridAnalyzer {
     data class Result(
@@ -24,6 +26,14 @@ object BeatGridAnalyzer {
         val pulsePeriodFrames: Int,
         val waveformPeaks: List<Float>,
         val analyzedDurationSeconds: Double
+    )
+
+    private data class OnsetFeatures(
+        val lowFrequency: DoubleArray,
+        val spectralFlux: DoubleArray,
+        val combined: DoubleArray,
+        val hasLowFrequency: Boolean,
+        val hasSpectralFlux: Boolean
     )
 
     fun analyze(
@@ -40,40 +50,31 @@ object BeatGridAnalyzer {
         val frameCount = monoPcm.size / hopSize
         if (frameCount < 400) return null
 
-        val onset = buildHybridOnsetEnvelope(monoPcm, sampleRate, hopSize, frameCount)
-        val mean = onset.average()
-        var totalEnergy = 0.0
-        for (i in onset.indices) {
-            onset[i] -= mean
-            totalEnergy += onset[i] * onset[i]
-        }
-        if (totalEnergy < 1e-8) return null
-
+        val features = buildOnsetFeatures(monoPcm, sampleRate, hopSize, frameCount)
         val minLag = ((60.0 * 100.0 / maxBpm).toInt()).coerceAtLeast(1)
         val maxLag = ((60.0 * 100.0 / minBpm).toInt()).coerceAtMost(frameCount / 3)
         if (maxLag <= minLag) return null
 
+        val lowScores = autocorrelation(features.lowFrequency, minLag, maxLag)
+        val fluxScores = autocorrelation(features.spectralFlux, minLag, maxLag)
+        val combinedScores = autocorrelation(features.combined, minLag, maxLag)
         val scores = DoubleArray(maxLag + 1)
         var bestScore = Double.NEGATIVE_INFINITY
+
         for (lag in minLag..maxLag) {
-            var cross = 0.0
-            var leftEnergy = 0.0
-            var rightEnergy = 0.0
-            for (i in lag until frameCount) {
-                val a = onset[i]
-                val b = onset[i - lag]
-                cross += a * b
-                leftEnergy += a * a
-                rightEnergy += b * b
+            val score = when {
+                features.hasLowFrequency && features.hasSpectralFlux ->
+                    0.78 * lowScores[lag] + 0.17 * fluxScores[lag] + 0.05 * combinedScores[lag]
+                features.hasLowFrequency -> lowScores[lag]
+                features.hasSpectralFlux -> fluxScores[lag]
+                else -> combinedScores[lag]
             }
-            val denominator = sqrt(leftEnergy * rightEnergy)
-            val score = if (denominator > 1e-12) cross / denominator else 0.0
             scores[lag] = score
             if (score > bestScore) bestScore = score
         }
         if (!bestScore.isFinite() || bestScore < 0.10) return null
 
-        val candidateFloor = max(0.22, bestScore * 0.35)
+        val candidateFloor = max(0.14, bestScore * 0.38)
         val peakCandidates = (minLag..maxLag).filter { lag ->
             val left = if (lag == minLag) Double.NEGATIVE_INFINITY else scores[lag - 1]
             val right = if (lag == maxLag) Double.NEGATIVE_INFINITY else scores[lag + 1]
@@ -81,11 +82,12 @@ object BeatGridAnalyzer {
         }
         if (peakCandidates.isEmpty()) return null
 
-        // Choose the fastest locally credible pulse. Kick-weighted low
-        // frequency onset energy plus the candidate confidence floor suppress
-        // most hat-only subdivisions while preserving fast tracks and the
-        // calibrated 40–240 BPM reference fixtures.
-        val selectedLag = peakCandidates.minOrNull() ?: return null
+        // Choose the strongest multi-feature pulse. On a near tie, prefer the
+        // shorter period (higher BPM); strong kick/bass periodicity can still
+        // make the true lower tempo win over a loud hat subdivision.
+        val selectedLag = peakCandidates.maxWithOrNull(
+            compareBy<Int> { scores[it] }.thenBy { -it }
+        ) ?: return null
         val selectedScore = scores[selectedLag]
         if (!selectedScore.isFinite() || selectedScore <= 0.0) return null
 
@@ -103,13 +105,20 @@ object BeatGridAnalyzer {
         val bpm = 6000.0 / refinedLag
         if (bpm !in minBpm..maxBpm) return null
 
+        // Prefer the kick/bass pulse for beat phase. Broadband hats often sit
+        // between beats and should not move the downbeat to an eighth note.
+        val phaseEnvelope = if (features.hasLowFrequency) {
+            features.lowFrequency
+        } else {
+            features.combined
+        }
         var bestPhase = 0
         var bestPhaseEnergy = Double.NEGATIVE_INFINITY
         for (phase in 0 until selectedLag) {
             var laneEnergy = 0.0
             var index = phase
             while (index < frameCount) {
-                laneEnergy += max(0.0, onset[index])
+                laneEnergy += max(0.0, phaseEnvelope[index])
                 index += selectedLag
             }
             if (laneEnergy > bestPhaseEnergy) {
@@ -122,7 +131,7 @@ object BeatGridAnalyzer {
         var beatIndex = 0
         var frame = bestPhase
         while (frame < frameCount) {
-            barLaneEnergy[beatIndex % beatsPerBar] += max(0.0, onset[frame])
+            barLaneEnergy[beatIndex % beatsPerBar] += max(0.0, phaseEnvelope[frame])
             beatIndex++
             frame += selectedLag
         }
@@ -146,14 +155,14 @@ object BeatGridAnalyzer {
         )
     }
 
-    private fun buildHybridOnsetEnvelope(
+    private fun buildOnsetFeatures(
         pcm: FloatArray,
         sampleRate: Int,
         hopSize: Int,
         frameCount: Int
-    ): DoubleArray {
+    ): OnsetFeatures {
         val lowPass = FloatArray(pcm.size)
-        val alpha = (1.0 - kotlin.math.exp(-2.0 * PI * 180.0 / sampleRate)).toFloat()
+        val alpha = (1.0 - kotlin.math.exp(-2.0 * PI * 170.0 / sampleRate)).toFloat()
         var low = 0f
         for (i in pcm.indices) {
             val input = pcm[i].takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
@@ -173,20 +182,27 @@ object BeatGridAnalyzer {
             lowRms[frame] = sqrt(energy / (end - start).coerceAtLeast(1))
         }
         val lowOnset = DoubleArray(frameCount)
-        for (i in 1 until frameCount) lowOnset[i] = max(0.0, lowRms[i] - lowRms[i - 1])
+        for (i in 1 until frameCount) {
+            lowOnset[i] = max(0.0, lowRms[i] - lowRms[i - 1])
+        }
 
         val spectralFlux = spectralFluxEnvelope(pcm, sampleRate, hopSize, frameCount)
-        normalizeEnvelope(lowOnset)
-        normalizeEnvelope(spectralFlux)
-
-        return DoubleArray(frameCount) { i ->
-            // Kick/bass timing is weighted more heavily to avoid counting every
-            // hi-hat subdivision as a full beat, while retaining transient detail.
-            0.68 * lowOnset[i] + 0.32 * spectralFlux[i]
+        val lowActive = normalizeEnvelope(lowOnset)
+        val fluxActive = normalizeEnvelope(spectralFlux)
+        val combined = DoubleArray(frameCount) { i ->
+            when {
+                lowActive && fluxActive -> 0.78 * lowOnset[i] + 0.22 * spectralFlux[i]
+                lowActive -> lowOnset[i]
+                fluxActive -> spectralFlux[i]
+                else -> 0.0
+            }
         }
+        normalizeEnvelope(combined)
+        return OnsetFeatures(lowOnset, spectralFlux, combined, lowActive, fluxActive)
     }
 
-    private fun normalizeEnvelope(values: DoubleArray) {
+    private fun normalizeEnvelope(values: DoubleArray): Boolean {
+        if (values.isEmpty()) return false
         val mean = values.average()
         var energy = 0.0
         for (i in values.indices) {
@@ -194,7 +210,33 @@ object BeatGridAnalyzer {
             energy += values[i] * values[i]
         }
         val rms = sqrt(energy / values.size.coerceAtLeast(1))
-        if (rms > 1e-12) for (i in values.indices) values[i] /= rms
+        if (rms <= 1e-12 || !rms.isFinite()) return false
+        for (i in values.indices) values[i] /= rms
+        return true
+    }
+
+    private fun autocorrelation(
+        envelope: DoubleArray,
+        minLag: Int,
+        maxLag: Int
+    ): DoubleArray {
+        val frameCount = envelope.size
+        val scores = DoubleArray(maxLag + 1)
+        for (lag in minLag..maxLag) {
+            var cross = 0.0
+            var leftEnergy = 0.0
+            var rightEnergy = 0.0
+            for (i in lag until frameCount) {
+                val a = envelope[i]
+                val b = envelope[i - lag]
+                cross += a * b
+                leftEnergy += a * a
+                rightEnergy += b * b
+            }
+            val denominator = sqrt(leftEnergy * rightEnergy)
+            scores[lag] = if (denominator > 1e-12) cross / denominator else 0.0
+        }
+        return scores
     }
 
     private fun spectralFluxEnvelope(
