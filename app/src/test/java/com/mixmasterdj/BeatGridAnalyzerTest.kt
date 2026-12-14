@@ -1,0 +1,57 @@
+package com.mixmasterdj
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+import kotlin.math.exp
+
+class BeatGridAnalyzerTest {
+    @Test
+    fun detects120BpmClickTrack() {
+        val result = analyzeClicks(bpm = 120.0, phaseSeconds = 0.17)
+        assertNotNull(result)
+        assertEquals(120.0, result!!.bpm, 1.5)
+        assertEquals(0.17, result.grid.firstDownbeatSeconds, 0.06)
+        assertEquals(4, result.grid.beatsPerBar)
+    }
+
+    @Test
+    fun detects100BpmClickTrack() {
+        val result = analyzeClicks(bpm = 100.0, phaseSeconds = 0.23)
+        assertNotNull(result)
+        assertEquals(100.0, result!!.bpm, 1.5)
+    }
+
+    @Test
+    fun distinguishes60BpmFrom120BpmDoubleTempo() {
+        val result = analyzeClicks(bpm = 60.0, phaseSeconds = 0.11)
+        assertNotNull(result)
+        assertEquals(60.0, result!!.bpm, 1.5)
+    }
+
+    @Test
+    fun rejectsSilenceInsteadOfInventingTempo() {
+        val silence = FloatArray(10_000 * 12)
+        assertNull(BeatGridAnalyzer.analyze(silence, 10_000))
+    }
+
+    private fun analyzeClicks(bpm: Double, phaseSeconds: Double): BeatGridAnalyzer.Result? {
+        val sampleRate = 10_000
+        val durationSeconds = 16.0
+        val samples = FloatArray((sampleRate * durationSeconds).toInt())
+        val beatPeriod = 60.0 / bpm
+        var beatTime = phaseSeconds
+        while (beatTime < durationSeconds) {
+            val start = (beatTime * sampleRate).toInt()
+            for (i in 0 until 350) {
+                val index = start + i
+                if (index < samples.size) {
+                    samples[index] += (0.9 * exp(-i / 45.0)).toFloat()
+                }
+            }
+            beatTime += beatPeriod
+        }
+        return BeatGridAnalyzer.analyze(samples, sampleRate)
+    }
+}
