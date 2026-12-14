@@ -2,7 +2,6 @@ package com.mixmasterdj
 
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.isFinite
 
 /**
  * Beat-grid metadata in media-time seconds.
