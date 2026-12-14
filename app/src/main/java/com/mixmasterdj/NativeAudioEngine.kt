@@ -8,7 +8,7 @@ package com.mixmasterdj
  * callback. The decoder and time-stretch stage must feed this engine before it
  * replaces the current Media3 audible playback path.
  */
-class NativeAudioEngine {
+class NativeAudioEngine : NativePcmQueueSink {
     companion object {
         init { System.loadLibrary("mixmaster_audio") }
     }
@@ -30,7 +30,7 @@ class NativeAudioEngine {
     }
 
     /** Buffered PCM frames available for the decoder's back-pressure loop. */
-    fun queuedFrames(deck: Int): Int {
+    override fun queuedFrames(deck: Int): Int {
         require(deck in 0..1) { "Deck must be 0 (A) or 1 (B)" }
         return nativeAvailableFrames(deck)
     }
@@ -49,7 +49,7 @@ class NativeAudioEngine {
         nativeSetEq(deck, linear(lowDb), linear(midDb), linear(highDb))
     }
 
-    fun enqueueDeckPcm(deck: Int, stereoPcm: FloatArray): Boolean {
+    override fun enqueueDeckPcm(deck: Int, stereoPcm: FloatArray): Boolean {
         require(deck in 0..1) { "Deck must be 0 (A) or 1 (B)" }
         require(stereoPcm.isNotEmpty() && stereoPcm.size % 2 == 0) {
             "Stereo PCM must contain non-empty L/R sample pairs"
