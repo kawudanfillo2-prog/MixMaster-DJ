@@ -1,5 +1,6 @@
 package com.mixmasterdj
 
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -74,7 +75,9 @@ data class BeatlockDecision(
  * optional seek; this class deliberately has no Android/Media3 dependency.
  */
 object BeatlockSyncEngine {
-    const val MIN_GRID_CONFIDENCE = 0.75
+    // The threshold is a conservative baseline from synthetic fixture calibration.
+    // Real-track validation may require a higher confidence for particular genres.
+    const val MIN_GRID_CONFIDENCE = 0.40
     const val DEFAULT_MIN_RATE = 0.50
     const val DEFAULT_MAX_RATE = 2.00
 
@@ -150,7 +153,7 @@ object BeatlockSyncEngine {
                 leaderEffectiveBpm = targetBpm,
                 followerSourceBpm = followerBpm,
                 playbackRate = requestedRate,
-                message = "Tempo matched: Deck ${requestedFollower.name} follows Deck ${leaderSide.name}. Accurate beat locking requires analyzed, high-confidence beat grids on both tracks."
+                message = "Tempo matched: Deck ${requestedFollower.name} follows Deck ${leaderSide.name}. Accurate beat locking requires analyzed, high-confidence beat grids."
             )
         }
     }
@@ -164,6 +167,11 @@ object BeatlockSyncEngine {
         val leaderGrid = leader.beatGrid?.takeIf { it.isUsable() } ?: return null
         val followerGrid = follower.beatGrid?.takeIf { it.isUsable() } ?: return null
         if (leader.positionSeconds < 0.0 || follower.positionSeconds < 0.0) return null
+
+        // Do not trust stale beat grids when a user correction or re-analysis
+        // has moved the BPM materially away from the source grid's BPM.
+        if (abs(leaderGrid.bpm - leaderBpm) / leaderBpm > 0.02) return null
+        if (abs(followerGrid.bpm - followerBpm) / followerBpm > 0.02) return null
 
         // A beat coordinate of 12.25 means 12 completed beats plus 25% into
         // the current beat. Media positions naturally include active rate.
@@ -179,18 +187,20 @@ object BeatlockSyncEngine {
         val leaderFraction = leaderBeatPosition - leaderBeatIndex
         val desiredBarBeat = Math.floorMod(leaderBeatIndex, leaderGrid.beatsPerBar.toLong()).toInt()
 
-        // Snap the follower forward to the next beat in the same position of
-        // its bar, then preserve the leader's fractional beat phase.
+        // If time signatures differ, align the beat phase but do not force a
+        // misleading bar-number match. For equal meters, match beat-in-bar too.
         var followerBeatIndex = ceil(followerBeatPosition).toLong()
-        var attempts = 0
-        while (
-            Math.floorMod(followerBeatIndex, followerGrid.beatsPerBar.toLong()).toInt() != desiredBarBeat &&
-            attempts < followerGrid.beatsPerBar * 2
-        ) {
-            followerBeatIndex++
-            attempts++
+        if (leaderGrid.beatsPerBar == followerGrid.beatsPerBar) {
+            var attempts = 0
+            while (
+                Math.floorMod(followerBeatIndex, followerGrid.beatsPerBar.toLong()).toInt() != desiredBarBeat &&
+                attempts < followerGrid.beatsPerBar * 2
+            ) {
+                followerBeatIndex++
+                attempts++
+            }
+            if (attempts >= followerGrid.beatsPerBar * 2) return null
         }
-        if (attempts >= followerGrid.beatsPerBar * 2) return null
 
         val alignedBeatPosition = followerBeatIndex + leaderFraction
         val targetSeconds = followerGrid.firstDownbeatSeconds +
