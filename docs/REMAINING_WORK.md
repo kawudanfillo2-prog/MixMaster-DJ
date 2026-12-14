@@ -15,11 +15,12 @@ This is the live scope checklist. A foundation is not marked complete until it i
 - [x] Allocation-free native callback mixer with equal-power crossfader, per-deck gain and three-band EQ DSP.
 - [x] Per-deck play gating, queue-depth and callback-underrun diagnostics.
 - [x] Host-side native regression tests for queue capacity/wraparound/concurrency, crossfader endpoints, neutral EQ, underrun silence and clipping.
+- [x] Pure Kotlin decoder PCM format converter for mono/stereo PCM16 and Float32 to interleaved stereo Float32, with unit tests for channel mapping, clamping, offsets and invalid input.
 - [x] Android CI is configured to compile/run native DSP regression tests and build the Oboe library plus debug APK. Check the Actions run for the current commit before treating it as passed.
 
 ## Remaining work — 12 major work packages
 
-1. [ ] **Connect native audio to real decks:** Media3 is still the audible playback path. Add per-deck compressed-media decode workers feeding the native PCM queues, lifecycle/back-pressure handling and safe track replacement.
+1. [ ] **Connect native audio to real decks:** PCM format conversion is now prepared and tested, but Media3 is still the audible playback path. Add per-deck compressed-media decode workers feeding the native PCM queues, sample-rate conversion, lifecycle/back-pressure handling and safe track replacement.
 2. [ ] **Pitch-preserving time-stretch:** integrate a suitable processor (for example SoundTouch after license review) so tempo changes do not change singer/instrument pitch; add transient and sound-quality tests.
 3. [ ] **Production BEATLOCK integration:** move tempo and phase correction into the shared audio-frame clock; stable phase/bar/downbeat lock, leader changes, rate limits, no audible speed pumping and bidirectional tests.
 4. [ ] **Professional beat analysis:** strengthen onset/spectral-flux analysis, harmonic tempo disambiguation and confidence scoring; validate on real Hausa/Afrobeat, sparse intros, syncopation and live tracks.
