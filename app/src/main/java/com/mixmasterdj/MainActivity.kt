@@ -313,6 +313,10 @@ fun MixMasterApp() {
                     positionB = positionB,
                     durationA = durationA,
                     durationB = durationB,
+                    gridA = gridA,
+                    gridB = gridB,
+                    analyzedSecondsA = previewSecondsA,
+                    analyzedSecondsB = previewSecondsB,
                     accentA = Blue,
                     accentB = Red
                 )
@@ -541,6 +545,10 @@ private fun DualWaveform(
     positionB: Long,
     durationA: Long,
     durationB: Long,
+    gridA: BeatGrid?,
+    gridB: BeatGrid?,
+    analyzedSecondsA: Float,
+    analyzedSecondsB: Float,
     accentA: Color,
     accentB: Color
 ) {
@@ -565,6 +573,28 @@ private fun DualWaveform(
                     val h = (heightAt(waveformB, i + 17) * size.height * 0.92f).coerceAtLeast(1.5f)
                     drawLine(accentB, Offset(x, mid - h / 2f), Offset(x, mid + h / 2f), 1.6f, StrokeCap.Round)
                 }
+                // Beat-grid markers are drawn over the real per-deck waveform.
+                fun drawGrid(grid: BeatGrid?, seconds: Float, baseX: Float, width: Float, tint: Color) {
+                    if (grid == null || !grid.isUsable() || seconds <= 0f) return
+                    var beatTime = grid.firstDownbeatSeconds
+                    var beat = 0
+                    while (beatTime < seconds && beat < 256) {
+                        if (beatTime >= 0.0) {
+                            val x = baseX + (beatTime / seconds.toDouble()).toFloat() * width
+                            val barBeat = beat % grid.beatsPerBar == 0
+                            drawLine(
+                                if (barBeat) Color.White.copy(alpha = .92f) else tint.copy(alpha = .5f),
+                                Offset(x, if (barBeat) 0f else size.height * .22f),
+                                Offset(x, if (barBeat) size.height else size.height * .78f),
+                                if (barBeat) 1.4f else .8f
+                            )
+                        }
+                        beatTime += 60.0 / grid.bpm
+                        beat++
+                    }
+                }
+                drawGrid(gridA, analyzedSecondsA, 0f, half, accentA)
+                drawGrid(gridB, analyzedSecondsB, half, half, accentB)
                 drawLine(Color.White, Offset(half, 0f), Offset(half, size.height), 2f)
                 if (durationA > 0L) drawLine(accentA, Offset(half * (positionA.toFloat() / durationA).coerceIn(0f, 1f), 0f), Offset(half * (positionA.toFloat() / durationA).coerceIn(0f, 1f), size.height), 1f)
                 if (durationB > 0L) {
@@ -592,7 +622,7 @@ private fun DeckPanel(
     ) {
         Column(Modifier.fillMaxSize().padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
-                Modifier.fillMaxWidth().height(37.dp).background(Color(0xFF0A1930), RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().height(37.dp).background(Color(0xFF0A1930), RoundedCornerShape(6.dp)).clickable(onClick = onLoad).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.size(30.dp).border(1.dp, accent, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
@@ -614,11 +644,11 @@ private fun DeckPanel(
             }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.width(43.dp), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MiniDeckButton("CUE", accent, onSetCue)
+                    MiniDeckButton("CUE", accent, onCue)
                     MiniDeckButton(if (playing) "Ⅱ" else "▶", accent, onPlay)
                     MiniDeckButton("SYNC", accent, onSync, active = true)
                     MiniDeckButton(if (loopActive) "LOOP ✓" else "LOOP", accent, onLoop)
-                    MiniDeckButton("LOAD", accent, onLoad)
+                    MiniDeckButton("HOT CUES", accent, onSetCue)
                 }
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxHeight().aspectRatio(1f)) {
