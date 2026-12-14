@@ -25,6 +25,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Back = Color(0xFF050914)
 private val Panel = Color(0xFF101A2B)
@@ -84,6 +85,13 @@ fun MixMasterApp() {
     var rateB by remember { mutableFloatStateOf(1f) }
     var loadedA by remember { mutableStateOf(false) }
     var loadedB by remember { mutableStateOf(false) }
+    var bpmReadyA by remember { mutableStateOf(false) }
+    var bpmReadyB by remember { mutableStateOf(false) }
+    var gridA by remember { mutableStateOf<BeatGrid?>(null) }
+    var gridB by remember { mutableStateOf<BeatGrid?>(null) }
+    var analysisStatusA by remember { mutableStateOf("NOT ANALYZED") }
+    var analysisStatusB by remember { mutableStateOf("NOT ANALYZED") }
+    val analysisScope = rememberCoroutineScope()
     var syncMessage by remember { mutableStateOf("BEATLOCK READY • LOAD BOTH TRACKS") }
     var crossfade by remember { mutableFloatStateOf(0.5f) }
     var cueA by remember { mutableLongStateOf(0L) }
@@ -108,7 +116,21 @@ fun MixMasterApp() {
                 playingA = false
                 loadedA = true
                 rateA = 1f
+                bpmReadyA = false
+                gridA = null
+                analysisStatusA = "ANALYZING AUDIO..."
                 playerA.setPlaybackSpeed(1f)
+                analysisScope.launch {
+                    val result = AudioFileBeatAnalyzer.analyze(context, uri)
+                    if (result != null) {
+                        bpmA = result.bpm.toFloat()
+                        gridA = result.grid
+                        bpmReadyA = true
+                        analysisStatusA = "AUTO BPM %.1f • GRID %.0f%%".format(result.bpm, result.confidence * 100.0)
+                    } else {
+                        analysisStatusA = "NO RELIABLE GRID • SET BPM MANUALLY"
+                    }
+                }
             } else {
                 titleB = info.title
                 durationB = info.durationMs
@@ -116,7 +138,21 @@ fun MixMasterApp() {
                 playingB = false
                 loadedB = true
                 rateB = 1f
+                bpmReadyB = false
+                gridB = null
+                analysisStatusB = "ANALYZING AUDIO..."
                 playerB.setPlaybackSpeed(1f)
+                analysisScope.launch {
+                    val result = AudioFileBeatAnalyzer.analyze(context, uri)
+                    if (result != null) {
+                        bpmB = result.bpm.toFloat()
+                        gridB = result.grid
+                        bpmReadyB = true
+                        analysisStatusB = "AUTO BPM %.1f • GRID %.0f%%".format(result.bpm, result.confidence * 100.0)
+                    } else {
+                        analysisStatusB = "NO RELIABLE GRID • SET BPM MANUALLY"
+                    }
+                }
             }
         }
     }
@@ -172,7 +208,7 @@ fun MixMasterApp() {
                     Icon(Icons.Default.Settings, null, tint = Muted)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, Blue, playingA, positionA, durationA,
+                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, analysisStatusA, Blue, playingA, positionA, durationA,
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
@@ -184,20 +220,22 @@ fun MixMasterApp() {
                             val decision = BeatlockSyncEngine.synchronize(
                                 requestedFollower = DeckSide.A,
                                 deckA = DeckSyncSnapshot(
-                                    sourceBpm = bpmA.toDouble(),
+                                    sourceBpm = if (bpmReadyA) bpmA.toDouble() else null,
                                     playbackRate = rateA.toDouble(),
                                     positionSeconds = positionA / 1000.0,
                                     durationSeconds = if (durationA > 0L) durationA / 1000.0 else Double.POSITIVE_INFINITY,
                                     isLoaded = loadedA,
-                                    isPlaying = playingA
+                                    isPlaying = playingA,
+                                    beatGrid = gridA
                                 ),
                                 deckB = DeckSyncSnapshot(
-                                    sourceBpm = bpmB.toDouble(),
+                                    sourceBpm = if (bpmReadyB) bpmB.toDouble() else null,
                                     playbackRate = rateB.toDouble(),
                                     positionSeconds = positionB / 1000.0,
                                     durationSeconds = if (durationB > 0L) durationB / 1000.0 else Double.POSITIVE_INFINITY,
                                     isLoaded = loadedB,
-                                    isPlaying = playingB
+                                    isPlaying = playingB,
+                                    beatGrid = gridB
                                 )
                             )
                             if (decision.canApply && decision.playbackRate != null) {
@@ -211,9 +249,14 @@ fun MixMasterApp() {
                             }
                             syncMessage = decision.message
                         },
-                        onBpm = { bpmA = it },
+                        onBpm = {
+                            bpmA = it
+                            bpmReadyA = true
+                            gridA = gridA?.copy(bpm = it.toDouble())
+                            analysisStatusA = "MANUAL BPM • GRID PHASE RETAINED"
+                        },
                         modifier = Modifier.weight(1f))
-                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, Red, playingB, positionB, durationB,
+                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, analysisStatusB, Red, playingB, positionB, durationB,
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
@@ -225,20 +268,22 @@ fun MixMasterApp() {
                             val decision = BeatlockSyncEngine.synchronize(
                                 requestedFollower = DeckSide.B,
                                 deckA = DeckSyncSnapshot(
-                                    sourceBpm = bpmA.toDouble(),
+                                    sourceBpm = if (bpmReadyA) bpmA.toDouble() else null,
                                     playbackRate = rateA.toDouble(),
                                     positionSeconds = positionA / 1000.0,
                                     durationSeconds = if (durationA > 0L) durationA / 1000.0 else Double.POSITIVE_INFINITY,
                                     isLoaded = loadedA,
-                                    isPlaying = playingA
+                                    isPlaying = playingA,
+                                    beatGrid = gridA
                                 ),
                                 deckB = DeckSyncSnapshot(
-                                    sourceBpm = bpmB.toDouble(),
+                                    sourceBpm = if (bpmReadyB) bpmB.toDouble() else null,
                                     playbackRate = rateB.toDouble(),
                                     positionSeconds = positionB / 1000.0,
                                     durationSeconds = if (durationB > 0L) durationB / 1000.0 else Double.POSITIVE_INFINITY,
                                     isLoaded = loadedB,
-                                    isPlaying = playingB
+                                    isPlaying = playingB,
+                                    beatGrid = gridB
                                 )
                             )
                             if (decision.canApply && decision.playbackRate != null) {
@@ -252,7 +297,12 @@ fun MixMasterApp() {
                             }
                             syncMessage = decision.message
                         },
-                        onBpm = { bpmB = it },
+                        onBpm = {
+                            bpmB = it
+                            bpmReadyB = true
+                            gridB = gridB?.copy(bpm = it.toDouble())
+                            analysisStatusB = "MANUAL BPM • GRID PHASE RETAINED"
+                        },
                         modifier = Modifier.weight(1f))
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel),
@@ -304,7 +354,8 @@ fun MixMasterApp() {
 
 @Composable
 private fun DeckPanel(
-    label: String, title: String, bpm: Float, effectiveBpm: Float, accent: Color, playing: Boolean,
+    label: String, title: String, bpm: Float, effectiveBpm: Float, analysisStatus: String,
+    accent: Color, playing: Boolean,
     position: Long, duration: Long,
     onLoad: () -> Unit, onPlay: () -> Unit, onSeek: (Long) -> Unit,
     onSetCue: () -> Unit, onCue: () -> Unit, loopActive: Boolean, onLoop: () -> Unit,
@@ -315,7 +366,7 @@ private fun DeckPanel(
             Text(label, color = accent, fontWeight = FontWeight.Black)
             Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2)
             Text("%.1f BPM".format(effectiveBpm), color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
-            Text("SOURCE BPM • MANUAL UNTIL ANALYSIS", color = Muted, fontSize = 8.sp)
+            Text(analysisStatus, color = Muted, fontSize = 8.sp, maxLines = 2)
             Box(Modifier.fillMaxWidth().height(38.dp).background(Color(0xFF071426), RoundedCornerShape(8.dp))
                 .border(1.dp, accent.copy(alpha = .45f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 Text("〰 〰〰 〰〰〰 〰", color = accent, fontSize = 18.sp)
