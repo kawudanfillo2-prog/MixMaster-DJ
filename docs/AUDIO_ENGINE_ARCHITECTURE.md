@@ -30,8 +30,11 @@ Move the final two-deck audio path away from two independent high-level players 
 
 ## Not yet complete
 
-- [ ] Connect compressed-media decoders and pitch-preserving time-stretch to the PCM queues.
-- [ ] Route audible Deck A and Deck B playback through this native mixer. Media3 remains the audible playback implementation until this is done.
+- [x] Initial per-deck MediaExtractor/MediaCodec decode worker feeds PCM converter, sample-rate conversion and bounded native queue writer.
+- [x] Per-deck queue flush request/ack protocol lets the audio callback discard old queued frames after its producer has stopped.
+- [ ] Wire decoder workers to Compose transport and verify simultaneous audible Deck A/Deck B playback through Oboe.
+- [ ] Connect pitch-preserving time-stretch to the PCM queues.
+- [ ] Route all audible Deck A and Deck B playback through this native mixer. Media3 remains the audible playback implementation until the Compose transport is wired to the decoder workers.
 - [ ] Add stream restart/recovery and verify audio route changes on physical devices.
 - [ ] Integrate sample-clock-aware BEATLOCK phase and drift correction with the native playback path.
 - [ ] Measure output latency, underruns and long-play stability on different Android chipsets.
