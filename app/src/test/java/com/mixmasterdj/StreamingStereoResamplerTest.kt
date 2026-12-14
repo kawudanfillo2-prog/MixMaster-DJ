@@ -70,7 +70,9 @@ class StreamingStereoResamplerTest {
 
         val single = StreamingStereoResampler(44_100, 48_000)
         val last = floatArrayOf(0.25f, -0.25f)
-        assertArrayEquals(last, single.process(last) + single.finish(), 1e-6f)
+        val singleFrameOutput = single.process(last) + single.finish()
+        assertEquals(2, singleFrameOutput.size / 2)
+        assertArrayEquals(floatArrayOf(0.25f, -0.25f, 0.25f, -0.25f), singleFrameOutput, 1e-6f)
     }
 
     @Test fun rejectsOddSampleCountAndInvalidRates() {
