@@ -514,6 +514,31 @@ private fun DeckPanel(
                     )
                 }
             }
+            // Visual jog platter based on the supplied MixMaster DJ reference.
+            // Playback remains controlled by the deck transport; this is the first UI pass.
+            Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxHeight().aspectRatio(1f)) {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val r = size.minDimension * 0.46f
+                    drawCircle(Color(0xFF050914), r, c)
+                    drawCircle(accent.copy(alpha = 0.95f), r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f))
+                    drawCircle(Color(0xFF14243A), r * 0.78f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
+                    drawCircle(accent.copy(alpha = 0.35f), r * 0.60f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
+                    for (tick in 0 until 48) {
+                        val angle = tick * (Math.PI / 24.0)
+                        val outer = r * 0.91f
+                        val inner = if (tick % 4 == 0) r * 0.75f else r * 0.83f
+                        val x1 = c.x + kotlin.math.cos(angle).toFloat() * inner
+                        val y1 = c.y + kotlin.math.sin(angle).toFloat() * inner
+                        val x2 = c.x + kotlin.math.cos(angle).toFloat() * outer
+                        val y2 = c.y + kotlin.math.sin(angle).toFloat() * outer
+                        drawLine(accent.copy(alpha = if (tick % 4 == 0) 0.95f else 0.45f), Offset(x1, y1), Offset(x2, y2), strokeWidth = if (tick % 4 == 0) 2f else 1f)
+                    }
+                    drawCircle(Color(0xFF09172A), r * 0.43f, c)
+                    drawCircle(accent.copy(alpha = 0.8f), r * 0.43f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
+                }
+                Text("MM  •  JOG", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            }
             Text("PITCH / TEMPO FADER  •  %.0f%%".format(pitchRate * 100f), color = Muted, fontSize = 9.sp)
             Slider(value = pitchRate.coerceIn(0.5f, 2f), onValueChange = onPitch, valueRange = 0.5f..2f,
                 colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
