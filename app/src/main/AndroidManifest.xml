@@ -2,6 +2,7 @@
     <application
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:label="MixMaster DJ"
+        android:icon="@drawable/ic_mixmaster_dj"
         android:allowBackup="true"
         android:supportsRtl="true">
         <activity
