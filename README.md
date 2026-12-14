@@ -17,6 +17,8 @@ Kotlin + Jetpack Compose Android project.
 - Import a local audio file into either deck using Android's document picker.
 - Independent play/pause, seek, temporary cue point and 4-second loop controls.
 - Equal-power crossfader.
+- Actual 128-bin waveform preview from decoded PCM, with beat-grid and downbeat markers for the first analyzed window.
+- Live player playhead sampling when SYNC is pressed, avoiding stale UI position values for the initial phase calculation.
 - Audio decoding through Android MediaExtractor/MediaCodec for the initial BPM/beat-grid estimate.
 - Independent Deck A / Deck B SYNC buttons.
 - Tempo ratio calculation, phase/bar alignment when grids pass confidence checks, and a bounded phase-drift follower controller with a small deadband.
