@@ -2,7 +2,6 @@ package com.mixmasterdj
 
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.floorMod
 import kotlin.math.isFinite
 
 /**
@@ -179,14 +178,14 @@ object BeatlockSyncEngine {
 
         val leaderBeatIndex = floor(leaderBeatPosition).toLong()
         val leaderFraction = leaderBeatPosition - leaderBeatIndex
-        val desiredBarBeat = floorMod(leaderBeatIndex, leaderGrid.beatsPerBar.toLong()).toInt()
+        val desiredBarBeat = Math.floorMod(leaderBeatIndex, leaderGrid.beatsPerBar.toLong()).toInt()
 
         // Snap the follower forward to the next beat in the same position of
         // its bar, then preserve the leader's fractional beat phase.
         var followerBeatIndex = ceil(followerBeatPosition).toLong()
         var attempts = 0
         while (
-            floorMod(followerBeatIndex, followerGrid.beatsPerBar.toLong()).toInt() != desiredBarBeat &&
+            Math.floorMod(followerBeatIndex, followerGrid.beatsPerBar.toLong()).toInt() != desiredBarBeat &&
             attempts < followerGrid.beatsPerBar * 2
         ) {
             followerBeatIndex++
