@@ -41,8 +41,8 @@ object BeatlockDriftController {
         val leaderBpm = leader.sourceBpm?.takeIf { it.isFinite() && it in 40.0..240.0 } ?: return null
         val followerBpm = follower.sourceBpm?.takeIf { it.isFinite() && it in 40.0..240.0 } ?: return null
         // Reject stale grids so phase math cannot steer against the BPM match.
-        if (abs(leaderGrid.bpm - leaderBpm) / leaderBpm > 0.02 ||
-            abs(followerGrid.bpm - followerBpm) / followerBpm > 0.02) return null
+        if (abs(leaderGrid.bpm - leaderBpm) / leaderBpm > 0.01 ||
+            abs(followerGrid.bpm - followerBpm) / followerBpm > 0.01) return null
 
         val leaderRate = leader.playbackRate.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
         if (leaderRate !in minPlaybackRate..maxPlaybackRate) return null
