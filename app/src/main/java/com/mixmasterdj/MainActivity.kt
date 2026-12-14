@@ -93,6 +93,7 @@ fun MixMasterApp() {
     var analysisStatusB by remember { mutableStateOf("NOT ANALYZED") }
     val analysisScope = rememberCoroutineScope()
     var syncMessage by remember { mutableStateOf("BEATLOCK READY • LOAD BOTH TRACKS") }
+    var activeFollower by remember { mutableStateOf<DeckSide?>(null) }
     var crossfade by remember { mutableFloatStateOf(0.5f) }
     var cueA by remember { mutableLongStateOf(0L) }
     var cueB by remember { mutableLongStateOf(0L) }
@@ -104,6 +105,8 @@ fun MixMasterApp() {
 
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
+            activeFollower = null
+            syncMessage = "TRACK CHANGED • PRESS SYNC AGAIN"
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val info = readTrackInfo(context, uri)
             val player = if (activeDeck == 0) playerA else playerB
@@ -173,6 +176,62 @@ fun MixMasterApp() {
             delay(250)
         }
     }
+    // Low-rate phase follower loop. It only trims speed when both decks are
+    // playing and both analyzed grids meet BEATLOCK's confidence threshold.
+    LaunchedEffect(activeFollower) {
+        while (activeFollower != null) {
+            delay(500)
+            if (!playerA.isPlaying || !playerB.isPlaying) continue
+            val side = activeFollower ?: break
+            val snapA = DeckSyncSnapshot(
+                sourceBpm = if (bpmReadyA) bpmA.toDouble() else null,
+                playbackRate = rateA.toDouble(),
+                positionSeconds = playerA.currentPosition.coerceAtLeast(0L) / 1000.0,
+                durationSeconds = if (durationA > 0L) durationA / 1000.0 else Double.POSITIVE_INFINITY,
+                isLoaded = loadedA,
+                isPlaying = playerA.isPlaying,
+                beatGrid = gridA
+            )
+            val snapB = DeckSyncSnapshot(
+                sourceBpm = if (bpmReadyB) bpmB.toDouble() else null,
+                playbackRate = rateB.toDouble(),
+                positionSeconds = playerB.currentPosition.coerceAtLeast(0L) / 1000.0,
+                durationSeconds = if (durationB > 0L) durationB / 1000.0 else Double.POSITIVE_INFINITY,
+                isLoaded = loadedB,
+                isPlaying = playerB.isPlaying,
+                beatGrid = gridB
+            )
+            val correction = when (side) {
+                DeckSide.A -> {
+                    val leaderGrid = gridB
+                    val followerGrid = gridA
+                    if (leaderGrid != null && followerGrid != null) {
+                        BeatlockDriftController.correct(snapB, snapA, leaderGrid, followerGrid)
+                    } else null
+                }
+                DeckSide.B -> {
+                    val leaderGrid = gridA
+                    val followerGrid = gridB
+                    if (leaderGrid != null && followerGrid != null) {
+                        BeatlockDriftController.correct(snapA, snapB, leaderGrid, followerGrid)
+                    } else null
+                }
+            }
+            if (correction != null) {
+                when (side) {
+                    DeckSide.A -> {
+                        rateA = correction.targetPlaybackRate.toFloat()
+                        playerA.setPlaybackSpeed(rateA)
+                    }
+                    DeckSide.B -> {
+                        rateB = correction.targetPlaybackRate.toFloat()
+                        playerB.setPlaybackSpeed(rateB)
+                    }
+                }
+                syncMessage = "BEATLOCK • ${side.name} PHASE ${if (correction.phaseErrorBeats >= 0) "+" else ""}${"%.3f".format(correction.phaseErrorBeats)} BEATS"
+            }
+        }
+    }
     LaunchedEffect(loopA, positionA) {
         if (loopA && durationA > 0L && positionA >= loopStartA + 4000L) playerA.seekTo(loopStartA)
     }
@@ -239,6 +298,7 @@ fun MixMasterApp() {
                                 )
                             )
                             if (decision.canApply && decision.playbackRate != null) {
+                                activeFollower = DeckSide.A
                                 rateA = decision.playbackRate.toFloat()
                                 playerA.setPlaybackSpeed(rateA)
                                 decision.seekToSeconds?.let {
@@ -287,6 +347,7 @@ fun MixMasterApp() {
                                 )
                             )
                             if (decision.canApply && decision.playbackRate != null) {
+                                activeFollower = DeckSide.B
                                 rateB = decision.playbackRate.toFloat()
                                 playerB.setPlaybackSpeed(rateB)
                                 decision.seekToSeconds?.let {
