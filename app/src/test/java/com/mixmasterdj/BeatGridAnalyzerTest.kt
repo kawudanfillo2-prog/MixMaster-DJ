@@ -41,6 +41,52 @@ class BeatGridAnalyzerTest {
     }
 
     @Test
+    fun detectsKickTempoWithoutCountingEveryHiHatSubdivision() {
+        val sampleRate = 10_000
+        val bpm = 100.0
+        val durationSeconds = 20.0
+        val samples = FloatArray((sampleRate * durationSeconds).toInt())
+        val beatPeriod = 60.0 / bpm
+        var beatTime = 0.13
+        var beat = 0
+        while (beatTime < durationSeconds) {
+            val kickStart = (beatTime * sampleRate).toInt()
+            for (i in 0 until sampleRate / 12) {
+                val index = kickStart + i
+                if (index < samples.size) {
+                    val envelope = kotlin.math.exp(-i / 95.0)
+                    samples[index] += (0.85 * envelope * kotlin.math.sin(2.0 * Math.PI * 58.0 * i / sampleRate)).toFloat()
+                }
+            }
+            if (beat % 2 == 1) {
+                val snareStart = kickStart
+                for (i in 0 until sampleRate / 30) {
+                    val index = snareStart + i
+                    if (index < samples.size) {
+                        samples[index] += (0.20 * kotlin.math.exp(-i / 24.0) *
+                            kotlin.math.sin(2.0 * Math.PI * 190.0 * i / sampleRate)).toFloat()
+                    }
+                }
+            }
+            // Quiet eighth-note hi-hats should not turn a 100 BPM track into 200 BPM.
+            val hatTime = beatTime + beatPeriod / 2.0
+            val hatStart = (hatTime * sampleRate).toInt()
+            for (i in 0 until sampleRate / 250) {
+                val index = hatStart + i
+                if (index < samples.size) {
+                    val noise = if ((i * 17 + beat * 13) % 7 < 3) 1.0 else -1.0
+                    samples[index] += (0.045 * noise * kotlin.math.exp(-i / 8.0)).toFloat()
+                }
+            }
+            beatTime += beatPeriod
+            beat++
+        }
+        val result = BeatGridAnalyzer.analyze(samples, sampleRate)
+        assertNotNull("Expected BPM for kick/snare/hi-hat test track", result)
+        assertEquals(100.0, result!!.bpm, 3.0)
+    }
+
+    @Test
     fun waveformPreviewContainsNormalizedPeaks() {
         val result = analyzeClicks(bpm = 120.0, phaseSeconds = 0.17)
         assertNotNull(result)
