@@ -19,13 +19,16 @@ Kotlin + Jetpack Compose Android project.
 - Equal-power crossfader.
 - Audio decoding through Android MediaExtractor/MediaCodec for the initial BPM/beat-grid estimate.
 - Independent Deck A / Deck B SYNC buttons.
-- Tempo ratio calculation, phase/bar alignment when grids pass confidence checks, and a bounded phase-drift follower controller.
+- Tempo ratio calculation, phase/bar alignment when grids pass confidence checks, and a bounded phase-drift follower controller with a small deadband.
+- Harmonic-aware BPM candidate selection to reduce half-time/double-time misclassification.
 
 ## Calibration and verification
 
 BEATLOCK is deterministic DSP/control software, not a conversational AI model. It is not trained by adding instructions to it. It is calibrated and validated against known audio fixtures: tempos across the supported range, half/double-time patterns, offset downbeats, noise, syncopation and drift cases.
 
 The current regression suite includes synthetic click tracks across 70–160 BPM and phase-drift direction/deadband checks. This is a calibration baseline, not proof of professional-grade performance on every real track. Real Hausa/Afrobeat recordings, live recordings, changing tempos, intros/outros, vocals and syncopated percussion still need a larger reference corpus and listening tests.
+
+See [docs/BEATLOCK_CALIBRATION.md](docs/BEATLOCK_CALIBRATION.md) for the calibration set and release gates.
 
 ## Audio-engine decision
 
@@ -51,4 +54,4 @@ Before bundling SoundTouch, review its LGPL obligations and provide the correspo
 
 Open the project in Android Studio with JDK 17 and Android SDK 35 installed. Let Gradle sync, then run the `app` configuration on a real Android device or emulator.
 
-See [docs/BEATLOCK_DESIGN.md](docs/BEATLOCK_DESIGN.md) for the design, analysis choices and calibration plan.
+See [docs/BEATLOCK_DESIGN.md](docs/BEATLOCK_DESIGN.md) for the architecture and audio-engine choices.
