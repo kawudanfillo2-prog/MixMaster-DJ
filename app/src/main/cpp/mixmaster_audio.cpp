@@ -64,7 +64,10 @@ public:
         }
         sampleRate_.store(0, std::memory_order_release);
         streamError_.store(false, std::memory_order_release);
-        for (auto& deck : decks_) deck.clear();
+        for (int deck = 0; deck < kDecks; ++deck) {
+            decks_[deck].clear();
+            consumedFrames_[deck].store(0, std::memory_order_release);
+        }
     }
 
     bool enqueue(int deck, const float* samples, uint32_t frames) {
@@ -99,6 +102,7 @@ public:
         if (deck < 0 || deck >= kDecks) return 0;
         if (sampleRate_.load(std::memory_order_acquire) == 0) {
             decks_[deck].clear();
+            consumedFrames_[deck].store(0, std::memory_order_release);
             return 0;
         }
         uint32_t token = flushRequested_[deck].fetch_add(1, std::memory_order_acq_rel) + 1;
