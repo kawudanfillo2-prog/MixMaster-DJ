@@ -96,6 +96,17 @@ class BeatlockDriftControllerTest {
     }
 
     @Test
+    fun smallBeatGridCalibrationDifferenceIsStillAccepted() {
+        val result = BeatlockDriftController.correct(
+            leader = deck(120.0, 12.0),
+            follower = deck(120.0, 6.1),
+            leaderGrid = grid(119.0),
+            followerGrid = grid(120.0)
+        )
+        assertNotNull(result)
+    }
+
+    @Test
     fun invalidPlaybackPositionIsRejected() {
         assertNull(
             BeatlockDriftController.correct(
