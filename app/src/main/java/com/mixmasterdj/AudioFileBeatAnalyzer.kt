@@ -58,15 +58,15 @@ object AudioFileBeatAnalyzer {
             codecStarted = true
 
             val bufferInfo = MediaCodec.BufferInfo()
-            val monoSamples = ArrayList<Float>()
+            val maxFrames = outputSampleRate * MAX_ANALYSIS_SECONDS
+            val monoSamples = FloatArray(maxFrames)
+            var sampleCount = 0
             var inputEnded = false
             var outputEnded = false
             var outputChannels = audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             var outputSampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
-            val maxFrames = outputSampleRate * MAX_ANALYSIS_SECONDS
-
-            while (!outputEnded && monoSamples.size < maxFrames) {
+            while (!outputEnded && sampleCount < maxFrames) {
                 if (!inputEnded) {
                     val inputIndex = codec.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
@@ -114,14 +114,14 @@ object AudioFileBeatAnalyzer {
                                     val pcm = littleEndian.asShortBuffer()
                                     val frames = min(
                                         pcm.remaining() / outputChannels.coerceAtLeast(1),
-                                        maxFrames - monoSamples.size
+                                        maxFrames - sampleCount
                                     )
                                     repeat(frames) {
                                         var sum = 0.0
                                         repeat(outputChannels) {
                                             sum += pcm.get().toDouble() / 32768.0
                                         }
-                                        monoSamples.add((sum / outputChannels).toFloat())
+                                        monoSamples[sampleCount++] = (sum / outputChannels).toFloat()
                                     }
                                 }
                                 AudioFormat.ENCODING_PCM_FLOAT -> {
@@ -151,11 +151,11 @@ object AudioFileBeatAnalyzer {
                 }
             }
 
-            if (monoSamples.isEmpty() || outputSampleRate <= 0) {
+            if (sampleCount == 0 || outputSampleRate <= 0) {
                 null
             } else {
                 BeatGridAnalyzer.analyze(
-                    monoPcm = monoSamples.toFloatArray(),
+                    monoPcm = monoSamples.copyOf(sampleCount),
                     sampleRate = outputSampleRate
                 )
             }
