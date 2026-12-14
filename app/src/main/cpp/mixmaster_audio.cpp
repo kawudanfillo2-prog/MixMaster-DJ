@@ -17,12 +17,15 @@ public:
         const uint32_t write = write_.load(std::memory_order_relaxed);
         const uint32_t read = read_.load(std::memory_order_acquire);
         const uint32_t used = write - read;
-        const uint32_t count = std::min(frames, kQueueFrames - std::min(used, kQueueFrames));
-        for (uint32_t i = 0; i < count * 2; ++i) {
+        // Enqueue is atomic at the PCM-block level: never accept a partial block,
+        // which would truncate a decoded audio chunk and create a discontinuity.
+        if (frames > kQueueFrames || used > kQueueFrames ||
+            frames > kQueueFrames - used) return false;
+        for (uint32_t i = 0; i < frames * 2; ++i) {
             data_[((write * 2u) + i) % (kQueueFrames * 2u)] = input[i];
         }
-        write_.store(write + count, std::memory_order_release);
-        return count == frames;
+        write_.store(write + frames, std::memory_order_release);
+        return true;
     }
 
     uint32_t pop(float* output, uint32_t frames) {
@@ -193,10 +196,14 @@ Java_com_mixmasterdj_NativeAudioEngine_nativeEnqueue(
     if (pcm == nullptr || frames <= 0 || frames > static_cast<jint>(kQueueFrames)) return JNI_FALSE;
     const jsize length = env->GetArrayLength(pcm);
     if (length < frames * 2) return JNI_FALSE;
-    std::vector<float> copy(static_cast<size_t>(frames) * 2u);
-    env->GetFloatArrayRegion(pcm, 0, frames * 2, copy.data());
-    if (env->ExceptionCheck()) return JNI_FALSE;
-    return gEngine.enqueue(deck, copy.data(), static_cast<uint32_t>(frames)) ? JNI_TRUE : JNI_FALSE;
+    // JNI runs on the decoder/producer thread, never on the real-time Oboe
+    // callback. Avoid an extra heap allocation/copy buffer for every PCM block.
+    jboolean isCopy = JNI_FALSE;
+    jfloat* samples = env->GetFloatArrayElements(pcm, &isCopy);
+    if (samples == nullptr) return JNI_FALSE;
+    const bool accepted = gEngine.enqueue(deck, samples, static_cast<uint32_t>(frames));
+    env->ReleaseFloatArrayElements(pcm, samples, JNI_ABORT);
+    return accepted ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
