@@ -18,6 +18,7 @@ Kotlin + Jetpack Compose Android project.
 - Independent play/pause, seek, temporary cue point and 4-second loop controls.
 - Equal-power crossfader.
 - Actual 128-bin waveform preview from decoded PCM, with beat-grid and downbeat markers for the first analyzed window.
+- Bounded decoder supports both 16-bit integer PCM and 32-bit float PCM output from Android MediaCodec.
 - Live player playhead sampling when SYNC is pressed, avoiding stale UI position values for the initial phase calculation.
 - Audio decoding through Android MediaExtractor/MediaCodec for the initial BPM/beat-grid estimate.
 - Independent Deck A / Deck B SYNC buttons.
