@@ -1,14 +1,13 @@
 package com.mixmasterdj
 
-import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
  * Streaming linear interpolator for interleaved stereo Float32 PCM.
  *
- * Run this on a decoder/worker thread, never inside the Oboe audio callback.
- * Fractional source position is preserved across chunks so chunk boundaries
- * do not reset timing or introduce repeated/skipped samples.
+ * Runs on a decoder/worker thread, never inside the Oboe audio callback.
+ * Source position is represented with integer frame counters and the two
+ * sample rates, avoiding cumulative floating-point clock drift across chunks.
  *
  * This is a rate converter only. It does not perform pitch-preserving
  * time-stretch; BEATLOCK tempo processing remains a separate DSP stage.
@@ -17,9 +16,10 @@ class StreamingStereoResampler(
     val inputSampleRate: Int,
     val outputSampleRate: Int
 ) {
-    private val step = inputSampleRate.toDouble() / outputSampleRate.toDouble()
     private var pending = FloatArray(0)
-    private var nextSourcePosition = 0.0
+    private var pendingStartFrame = 0L
+    private var totalInputFrames = 0L
+    private var outputFramesEmitted = 0L
 
     init {
         require(inputSampleRate in 8_000..192_000) { "Input sample rate is outside the supported range" }
@@ -27,77 +27,83 @@ class StreamingStereoResampler(
     }
 
     /**
-     * Converts one interleaved L/R block. The returned block may be empty while
-     * the processor waits for the next source frame needed for interpolation.
+     * Converts one interleaved L/R block. It may return an empty block while
+     * waiting for the next source frame needed for interpolation.
      */
     fun process(input: FloatArray): FloatArray {
         require(input.size % 2 == 0) { "Stereo PCM must contain complete L/R pairs" }
         if (input.isEmpty()) return FloatArray(0)
 
-        val totalSamples = pending.size + input.size
-        val combined = FloatArray(totalSamples)
+        val previousTotalFrames = totalInputFrames
+        val combinedStartFrame = if (pending.isNotEmpty()) pendingStartFrame else previousTotalFrames
+        val combined = FloatArray(pending.size + input.size)
         pending.copyInto(combined)
         input.copyInto(combined, destinationOffset = pending.size)
-        val totalFrames = totalSamples / 2
+        totalInputFrames += (input.size / 2).toLong()
 
-        val distanceToLastFrame = totalFrames - 1.0 - nextSourcePosition
-        val outputFrames = if (distanceToLastFrame > 0.0) {
-            ceil(distanceToLastFrame / step).toInt().coerceAtLeast(0)
-        } else {
-            0
+        // Emit output timestamps strictly before the last source frame. The
+        // final endpoint is handled by finish(), where edge extension is safe.
+        val readyOutputFrames = if (totalInputFrames <= 1L) 0L else {
+            ceilDiv((totalInputFrames - 1L) * outputSampleRate, inputSampleRate.toLong())
         }
-        val output = FloatArray(outputFrames * 2)
-        var position = nextSourcePosition
+        val count = (readyOutputFrames - outputFramesEmitted).coerceAtLeast(0L)
+        require(count <= Int.MAX_VALUE / 2) { "PCM chunk is too large" }
+        val output = FloatArray(count.toInt() * 2)
 
-        for (frame in 0 until outputFrames) {
-            val sourceIndex = floor(position).toInt()
-            val fraction = (position - sourceIndex).toFloat()
-            val nextIndex = sourceIndex + 1
-            val left0 = safeSample(combined[sourceIndex * 2])
-            val right0 = safeSample(combined[sourceIndex * 2 + 1])
-            val left1 = safeSample(combined[nextIndex * 2])
-            val right1 = safeSample(combined[nextIndex * 2 + 1])
-            output[frame * 2] = left0 + (left1 - left0) * fraction
-            output[frame * 2 + 1] = right0 + (right1 - right0) * fraction
-            position += step
+        for (localOutput in 0 until count.toInt()) {
+            val outputIndex = outputFramesEmitted + localOutput
+            interpolateFrom(
+                sourceNumerator = outputIndex * inputSampleRate,
+                sourceDenominator = outputSampleRate.toLong(),
+                sourceStartFrame = combinedStartFrame,
+                source = combined,
+                sourceFrameCount = combined.size / 2,
+                output = output,
+                outputFrame = localOutput,
+                allowEdgeExtension = false
+            )
         }
+        outputFramesEmitted = readyOutputFrames
 
-        // Retain the interpolation anchor. With large downsampling ratios the
-        // next target may lie beyond this block; in that case no stale samples
-        // remain and nextSourcePosition tracks the offset into the next block.
-        val consumedFrames = floor(position).toInt().coerceIn(0, totalFrames)
-        val consumedSamples = consumedFrames * 2
-        pending = combined.copyOfRange(consumedSamples, combined.size)
-        nextSourcePosition = position - consumedFrames
+        // Keep the next output frame's lower interpolation anchor. A large
+        // downsampling step may move that anchor beyond the input just seen.
+        val nextSourceFrame = (outputFramesEmitted * inputSampleRate) / outputSampleRate
+        val dropBefore = nextSourceFrame.coerceAtMost(totalInputFrames)
+        val dropFrames = (dropBefore - combinedStartFrame)
+            .coerceIn(0L, (combined.size / 2).toLong()).toInt()
+        pending = combined.copyOfRange(dropFrames * 2, combined.size)
+        pendingStartFrame = combinedStartFrame + dropFrames
         return output
     }
 
     /**
-     * Flushes every output sample whose timestamp is inside the source duration.
-     * The final sample is edge-extended when its interpolation neighbour lies
-     * just beyond EOS, keeping the duration-derived output frame count exact.
+     * Flushes the exact duration-derived output frame count at end-of-stream.
+     * The final source value is held for the last fractional interpolation
+     * interval when the next source sample would lie beyond EOS.
      */
     fun finish(): FloatArray {
-        val frames = pending.size / 2
-        if (frames == 0 || nextSourcePosition >= frames.toDouble()) {
+        if (totalInputFrames == 0L) {
             reset()
             return FloatArray(0)
         }
+        val targetOutputFrames = ceilDiv(totalInputFrames * outputSampleRate, inputSampleRate.toLong())
+        val count = (targetOutputFrames - outputFramesEmitted).coerceAtLeast(0L)
+        require(count <= Int.MAX_VALUE / 2) { "PCM tail is too large" }
+        val output = FloatArray(count.toInt() * 2)
+        val sourceFrames = pending.size / 2
 
-        val outputFrames = ceil((frames - nextSourcePosition) / step).toInt()
-        val output = FloatArray(outputFrames * 2)
-        var position = nextSourcePosition
-        for (frame in 0 until outputFrames) {
-            val index = floor(position).toInt().coerceIn(0, frames - 1)
-            val nextIndex = (index + 1).coerceAtMost(frames - 1)
-            val fraction = (position - index).toFloat().coerceIn(0f, 1f)
-            val left0 = safeSample(pending[index * 2])
-            val right0 = safeSample(pending[index * 2 + 1])
-            val left1 = safeSample(pending[nextIndex * 2])
-            val right1 = safeSample(pending[nextIndex * 2 + 1])
-            output[frame * 2] = left0 + (left1 - left0) * fraction
-            output[frame * 2 + 1] = right0 + (right1 - right0) * fraction
-            position += step
+        for (localOutput in 0 until count.toInt()) {
+            val outputIndex = outputFramesEmitted + localOutput
+            interpolateFrom(
+                sourceNumerator = outputIndex * inputSampleRate,
+                sourceDenominator = outputSampleRate.toLong(),
+                sourceStartFrame = pendingStartFrame,
+                source = pending,
+                sourceFrameCount = sourceFrames,
+                output = output,
+                outputFrame = localOutput,
+                allowEdgeExtension = true
+            )
         }
         reset()
         return output
@@ -105,7 +111,46 @@ class StreamingStereoResampler(
 
     fun reset() {
         pending = FloatArray(0)
-        nextSourcePosition = 0.0
+        pendingStartFrame = 0L
+        totalInputFrames = 0L
+        outputFramesEmitted = 0L
+    }
+
+    private fun interpolateFrom(
+        sourceNumerator: Long,
+        sourceDenominator: Long,
+        sourceStartFrame: Long,
+        source: FloatArray,
+        sourceFrameCount: Int,
+        output: FloatArray,
+        outputFrame: Int,
+        allowEdgeExtension: Boolean
+    ) {
+        require(sourceFrameCount > 0) { "Missing source frames for resampling" }
+        val absoluteIndex = sourceNumerator / sourceDenominator
+        val remainder = sourceNumerator % sourceDenominator
+        val lastAbsoluteIndex = sourceStartFrame + sourceFrameCount - 1L
+        val index = if (allowEdgeExtension) absoluteIndex.coerceAtMost(lastAbsoluteIndex) else absoluteIndex
+        val localIndex = (index - sourceStartFrame).toInt()
+        require(localIndex in 0 until sourceFrameCount) { "Required source frame was discarded too early" }
+        val nextLocalIndex = (localIndex + 1).coerceAtMost(sourceFrameCount - 1)
+        val fraction = if (allowEdgeExtension && absoluteIndex >= lastAbsoluteIndex) {
+            0f
+        } else {
+            remainder.toDouble().div(sourceDenominator.toDouble()).toFloat()
+        }
+
+        val left0 = safeSample(source[localIndex * 2])
+        val right0 = safeSample(source[localIndex * 2 + 1])
+        val left1 = safeSample(source[nextLocalIndex * 2])
+        val right1 = safeSample(source[nextLocalIndex * 2 + 1])
+        output[outputFrame * 2] = left0 + (left1 - left0) * fraction
+        output[outputFrame * 2 + 1] = right0 + (right1 - right0) * fraction
+    }
+
+    private fun ceilDiv(numerator: Long, denominator: Long): Long {
+        if (numerator <= 0L) return 0L
+        return numerator / denominator + if (numerator % denominator == 0L) 0L else 1L
     }
 
     private fun safeSample(value: Float): Float =
