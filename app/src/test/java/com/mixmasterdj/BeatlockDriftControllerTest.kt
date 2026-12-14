@@ -10,7 +10,7 @@ class BeatlockDriftControllerTest {
     fun followerAheadGetsSlowed() {
         val result = BeatlockDriftController.correct(
             leader = deck(120.0, 12.0),
-            follower = deck(120.0, 6.1),
+            follower = deck(120.0, 6.05),
             leaderGrid = grid(120.0),
             followerGrid = grid(120.0)
         )
@@ -23,7 +23,7 @@ class BeatlockDriftControllerTest {
     fun followerBehindGetsSpedUp() {
         val result = BeatlockDriftController.correct(
             leader = deck(120.0, 12.0),
-            follower = deck(120.0, 5.9),
+            follower = deck(120.0, 5.95),
             leaderGrid = grid(120.0),
             followerGrid = grid(120.0)
         )
