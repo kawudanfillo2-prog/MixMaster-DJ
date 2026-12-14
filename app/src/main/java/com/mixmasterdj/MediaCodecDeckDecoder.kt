@@ -44,7 +44,7 @@ class MediaCodecDeckDecoder(
     private val engine: NativeAudioEngine,
     private val startPositionMs: Long = 0L,
     private val onEvent: (DeckDecoderEvent) -> Unit = {}
-) : Closeable {
+) : Closeable, DeckPlaybackWorker {
     private val appContext = context.applicationContext
     private val stopRequested = AtomicBoolean(false)
     @Volatile private var playbackRequested = true
@@ -57,7 +57,7 @@ class MediaCodecDeckDecoder(
     }
 
     @Synchronized
-    fun start() {
+    override fun start() {
         check(worker == null) { "Decoder worker has already been started" }
         stopRequested.set(false)
         val thread = Thread({ decodeLoop() }, "MixMaster-Deck-${deck}-Decoder")
@@ -66,12 +66,12 @@ class MediaCodecDeckDecoder(
         thread.start()
     }
 
-    fun pause() {
+    override fun pause() {
         playbackRequested = false
         engine.setDeckPlaying(deck, false)
     }
 
-    fun resume() {
+    override fun resume() {
         playbackRequested = true
         if (engine.queuedFrames(deck) > 0) {
             engine.setDeckPlaying(deck, true)
@@ -83,7 +83,7 @@ class MediaCodecDeckDecoder(
      * Requests cancellation, waits for the producer to exit, then flushes only
      * this deck. Never call this on the UI thread; it performs a bounded join.
      */
-    fun stopAndJoin(timeoutMs: Long = 2_000L): Boolean {
+    override fun stopAndJoin(timeoutMs: Long): Boolean {
         require(timeoutMs >= 0L) { "Timeout must not be negative" }
         stopRequested.set(true)
         playbackRequested = false
