@@ -3,6 +3,7 @@ package com.mixmasterdj
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.exp
 
@@ -28,6 +29,17 @@ class BeatGridAnalyzerTest {
         val result = analyzeClicks(bpm = 60.0, phaseSeconds = 0.11)
         assertNotNull(result)
         assertEquals(60.0, result!!.bpm, 1.5)
+    }
+
+    @Test
+    fun waveformPreviewContainsNormalizedPeaks() {
+        val result = analyzeClicks(bpm = 120.0, phaseSeconds = 0.17)
+        assertNotNull(result)
+        assertEquals(128, result!!.waveformPeaks.size)
+        assertEquals(1.0f, result.waveformPeaks.maxOrNull()!!, 0.0001f)
+        result.waveformPeaks.forEach { peak ->
+            assertTrue(peak in 0f..1f)
+        }
     }
 
     @Test
