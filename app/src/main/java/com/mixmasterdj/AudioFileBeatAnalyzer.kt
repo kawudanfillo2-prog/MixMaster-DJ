@@ -19,7 +19,7 @@ import kotlin.math.min
  * track import remains responsive and memory use is bounded.
  */
 object AudioFileBeatAnalyzer {
-    private const val MAX_ANALYSIS_SECONDS = 45
+    private const val MAX_ANALYSIS_SECONDS = 60
 
     suspend fun analyze(context: Context, uri: Uri): BeatGridAnalyzer.Result? =
         withContext(Dispatchers.IO) {
