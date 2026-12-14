@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -16,8 +17,10 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,6 +92,10 @@ fun MixMasterApp() {
     var bpmReadyB by remember { mutableStateOf(false) }
     var gridA by remember { mutableStateOf<BeatGrid?>(null) }
     var gridB by remember { mutableStateOf<BeatGrid?>(null) }
+    var waveformA by remember { mutableStateOf<List<Float>>(emptyList()) }
+    var waveformB by remember { mutableStateOf<List<Float>>(emptyList()) }
+    var previewSecondsA by remember { mutableFloatStateOf(0f) }
+    var previewSecondsB by remember { mutableFloatStateOf(0f) }
     var analysisStatusA by remember { mutableStateOf("NOT ANALYZED") }
     var analysisStatusB by remember { mutableStateOf("NOT ANALYZED") }
     val analysisScope = rememberCoroutineScope()
@@ -121,6 +128,8 @@ fun MixMasterApp() {
                 rateA = 1f
                 bpmReadyA = false
                 gridA = null
+                waveformA = emptyList()
+                previewSecondsA = 0f
                 analysisStatusA = "ANALYZING AUDIO..."
                 playerA.setPlaybackSpeed(1f)
                 analysisScope.launch {
@@ -128,6 +137,8 @@ fun MixMasterApp() {
                     if (result != null) {
                         bpmA = result.bpm.toFloat()
                         gridA = result.grid
+                        waveformA = result.waveformPeaks
+                        previewSecondsA = result.analyzedDurationSeconds.toFloat()
                         bpmReadyA = true
                         analysisStatusA = "AUTO BPM %.1f • GRID %.0f%%".format(result.bpm, result.confidence * 100.0)
                     } else {
@@ -143,6 +154,8 @@ fun MixMasterApp() {
                 rateB = 1f
                 bpmReadyB = false
                 gridB = null
+                waveformB = emptyList()
+                previewSecondsB = 0f
                 analysisStatusB = "ANALYZING AUDIO..."
                 playerB.setPlaybackSpeed(1f)
                 analysisScope.launch {
@@ -150,6 +163,8 @@ fun MixMasterApp() {
                     if (result != null) {
                         bpmB = result.bpm.toFloat()
                         gridB = result.grid
+                        waveformB = result.waveformPeaks
+                        previewSecondsB = result.analyzedDurationSeconds.toFloat()
                         bpmReadyB = true
                         analysisStatusB = "AUTO BPM %.1f • GRID %.0f%%".format(result.bpm, result.confidence * 100.0)
                     } else {
@@ -267,7 +282,7 @@ fun MixMasterApp() {
                     Icon(Icons.Default.Settings, null, tint = Muted)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, analysisStatusA, Blue, playingA, positionA, durationA,
+                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, analysisStatusA, Blue, playingA, positionA, durationA, waveformA, previewSecondsA, gridA,
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
@@ -316,7 +331,7 @@ fun MixMasterApp() {
                             analysisStatusA = "MANUAL BPM • GRID PHASE RETAINED"
                         },
                         modifier = Modifier.weight(1f))
-                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, analysisStatusB, Red, playingB, positionB, durationB,
+                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, analysisStatusB, Red, playingB, positionB, durationB, waveformB, previewSecondsB, gridB,
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
@@ -418,6 +433,7 @@ private fun DeckPanel(
     label: String, title: String, bpm: Float, effectiveBpm: Float, analysisStatus: String,
     accent: Color, playing: Boolean,
     position: Long, duration: Long,
+    waveform: List<Float>, analyzedSeconds: Float, beatGrid: BeatGrid?,
     onLoad: () -> Unit, onPlay: () -> Unit, onSeek: (Long) -> Unit,
     onSetCue: () -> Unit, onCue: () -> Unit, loopActive: Boolean, onLoop: () -> Unit,
     onSync: () -> Unit, onBpm: (Float) -> Unit, modifier: Modifier = Modifier
@@ -428,9 +444,56 @@ private fun DeckPanel(
             Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2)
             Text("%.1f BPM".format(effectiveBpm), color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
             Text(analysisStatus, color = Muted, fontSize = 8.sp, maxLines = 2)
-            Box(Modifier.fillMaxWidth().height(38.dp).background(Color(0xFF071426), RoundedCornerShape(8.dp))
-                .border(1.dp, accent.copy(alpha = .45f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                Text("〰 〰〰 〰〰〰 〰", color = accent, fontSize = 18.sp)
+            Text("WAVEFORM + BEAT GRID • FIRST %.0fs".format(analyzedSeconds), color = Muted, fontSize = 8.sp)
+            Canvas(
+                Modifier.fillMaxWidth().height(42.dp)
+                    .background(Color(0xFF071426), RoundedCornerShape(8.dp))
+                    .border(1.dp, accent.copy(alpha = .45f), RoundedCornerShape(8.dp))
+            ) {
+                val middle = size.height / 2f
+                if (waveform.isNotEmpty()) {
+                    val slotWidth = size.width / waveform.size
+                    waveform.forEachIndexed { index, peak ->
+                        val x = (index + 0.5f) * slotWidth
+                        val halfHeight = (peak.coerceIn(0f, 1f) * size.height * 0.46f).coerceAtLeast(1.5f)
+                        drawLine(
+                            color = accent.copy(alpha = 0.82f),
+                            start = Offset(x, middle - halfHeight),
+                            end = Offset(x, middle + halfHeight),
+                            strokeWidth = (slotWidth * 0.62f).coerceAtLeast(1f),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+                val grid = beatGrid?.takeIf { it.isUsable() && analyzedSeconds > 0f }
+                if (grid != null) {
+                    var beatTime = grid.firstDownbeatSeconds
+                    var beatNumber = 0
+                    while (beatTime < analyzedSeconds && beatNumber < 512) {
+                        if (beatTime >= 0.0) {
+                            val x = (beatTime / analyzedSeconds) * size.width
+                            val isBarBeat = beatNumber % grid.beatsPerBar == 0
+                            drawLine(
+                                color = if (isBarBeat) Color.White.copy(alpha = 0.82f) else accent.copy(alpha = 0.38f),
+                                start = Offset(x, if (isBarBeat) 1f else size.height * 0.22f),
+                                end = Offset(x, if (isBarBeat) size.height - 1f else size.height * 0.78f),
+                                strokeWidth = if (isBarBeat) 1.5f else 0.8f
+                            )
+                        }
+                        beatTime += 60.0 / grid.bpm
+                        beatNumber++
+                    }
+                }
+                if (analyzedSeconds > 0f && position.toFloat() <= analyzedSeconds * 1000f) {
+                    val x = (position.toFloat() / (analyzedSeconds * 1000f)).coerceIn(0f, 1f) * size.width
+                    drawLine(
+                        color = Color.White,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 1.5f,
+                        cap = StrokeCap.Round
+                    )
+                }
             }
             Text("SOURCE BPM SETUP (MANUAL)", color = Muted, fontSize = 9.sp)
             Slider(value = bpm, onValueChange = onBpm, valueRange = 70f..180f,
