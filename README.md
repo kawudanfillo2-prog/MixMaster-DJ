@@ -30,6 +30,8 @@ The current regression suite includes synthetic click tracks across 70–160 BPM
 
 See [docs/BEATLOCK_CALIBRATION.md](docs/BEATLOCK_CALIBRATION.md) for the calibration set and release gates.
 
+See [docs/AUDIO_ENGINE_ARCHITECTURE.md](docs/AUDIO_ENGINE_ARCHITECTURE.md) for the chosen shared-clock Oboe mixer architecture and staged native audio migration.
+
 ## Audio-engine decision
 
 BEATLOCK follows the established DJ leader/follower pattern: one deck is the reference, and the deck whose SYNC button was pressed follows its tempo and beat-grid phase. Serato documents the same user-visible distinction between tempo-only sync and beat sync with grid/bar alignment; Mixxx publishes an open EngineSync master/follower architecture. MixMaster's Kotlin engine is independently written and does not copy their source code.
