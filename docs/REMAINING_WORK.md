@@ -16,11 +16,12 @@ This is the live scope checklist. A foundation is not marked complete until it i
 - [x] Per-deck play gating, queue-depth and callback-underrun diagnostics.
 - [x] Host-side native regression tests for queue capacity/wraparound/concurrency, crossfader endpoints, neutral EQ, underrun silence and clipping.
 - [x] Pure Kotlin decoder PCM format converter for mono/stereo PCM16 and Float32 to interleaved stereo Float32, with unit tests for channel mapping, clamping, offsets and invalid input.
+- [x] Streaming stereo sample-rate conversion between supported rates, with retained fractional position, exact duration frame-count tests, chunk-boundary tests and EOS flushing. This is a tested building block, not yet wired to the native decoder queues.
 - [x] Android CI is configured to compile/run native DSP regression tests and build the Oboe library plus debug APK. Check the Actions run for the current commit before treating it as passed.
 
 ## Remaining work — 12 major work packages
 
-1. [ ] **Connect native audio to real decks:** PCM format conversion is now prepared and tested, but Media3 is still the audible playback path. Add per-deck compressed-media decode workers feeding the native PCM queues, sample-rate conversion, lifecycle/back-pressure handling and safe track replacement.
+1. [ ] **Connect native audio to real decks:** implement per-deck compressed-media decode workers, run PCM conversion and sample-rate conversion off the audio callback, feed the native PCM queues with back-pressure, and handle pause/seek/replacement/EOS/lifecycle safely. Media3 remains the audible playback path until this is done.
 2. [ ] **Pitch-preserving time-stretch:** integrate a suitable processor (for example SoundTouch after license review) so tempo changes do not change singer/instrument pitch; add transient and sound-quality tests.
 3. [ ] **Production BEATLOCK integration:** move tempo and phase correction into the shared audio-frame clock; stable phase/bar/downbeat lock, leader changes, rate limits, no audible speed pumping and bidirectional tests.
 4. [ ] **Professional beat analysis:** strengthen onset/spectral-flux analysis, harmonic tempo disambiguation and confidence scoring; validate on real Hausa/Afrobeat, sparse intros, syncopation and live tracks.
@@ -46,4 +47,4 @@ This is the live scope checklist. A foundation is not marked complete until it i
 
 ## Important status note
 
-The app remains a prototype, not a finished professional DJ application. The native Oboe mixer and DSP foundations exist, but they are not yet the audible playback path for Deck A and Deck B. Media3 playback-speed changes alter pitch and are not a substitute for DJ time-stretch. The BEATLOCK decision/controller is preliminary until it is connected to native sample-clock timing and validated by listening/device tests. Do not claim a production audio feature is complete based only on a successful compile or synthetic unit test.
+The app remains a prototype, not a finished professional DJ application. The native Oboe mixer and DSP foundations exist, but they are not yet the audible playback path for Deck A and Deck B. Media3 playback-speed changes alter pitch and are not a substitute for DJ time-stretch. The BEATLOCK decision/controller is preliminary until it is connected to native sample-clock timing and validated by listening/device tests.
