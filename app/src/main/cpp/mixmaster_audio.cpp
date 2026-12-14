@@ -47,7 +47,7 @@ private:
     std::array<float, kQueueFrames * 2u> data_{};
 };
 
-class MixMasterAudio final : public oboe::AudioStreamDataCallback {
+class MixMasterAudio final : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
 public:
     oboe::Result start() {
         if (stream_) return oboe::Result::OK;
@@ -61,6 +61,7 @@ public:
             ->setErrorCallback(this);
         auto result = builder.openStream(stream_);
         if (result != oboe::Result::OK || !stream_) return result;
+        sampleRate_.store(stream_->getSampleRate(), std::memory_order_release);
         return stream_->requestStart();
     }
 
@@ -70,6 +71,7 @@ public:
             stream_->close();
             stream_.reset();
         }
+        sampleRate_.store(0, std::memory_order_release);
         for (auto& deck : decks_) deck.clear();
     }
 
@@ -84,7 +86,7 @@ public:
         crossfade_.store(std::clamp(crossfade, 0.0f, 1.0f), std::memory_order_relaxed);
     }
 
-    int32_t sampleRate() const { return stream_ ? stream_->getSampleRate() : 0; }
+    int32_t sampleRate() const { return sampleRate_.load(std::memory_order_acquire); }
 
     oboe::DataCallbackResult onAudioReady(
         oboe::AudioStream*, void* audioData, int32_t numFrames) override {
@@ -122,6 +124,7 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
     std::array<PcmRing, kDecks> decks_{};
     std::atomic<float> gainA_{1.0f}, gainB_{1.0f}, crossfade_{0.5f};
+    std::atomic<int32_t> sampleRate_{0};
 };
 
 MixMasterAudio gEngine;
