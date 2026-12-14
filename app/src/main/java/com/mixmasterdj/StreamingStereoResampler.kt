@@ -7,8 +7,8 @@ import kotlin.math.floor
  * Streaming linear interpolator for interleaved stereo Float32 PCM.
  *
  * Run this on a decoder/worker thread, never inside the Oboe audio callback.
- * The processor preserves fractional source position across chunks, so chunk
- * boundaries do not reset timing or introduce repeated/skipped samples.
+ * Fractional source position is preserved across chunks so chunk boundaries
+ * do not reset timing or introduce repeated/skipped samples.
  *
  * This is a rate converter only. It does not perform pitch-preserving
  * time-stretch; BEATLOCK tempo processing remains a separate DSP stage.
@@ -62,10 +62,9 @@ class StreamingStereoResampler(
             position += step
         }
 
-        // Keep the source frame at floor(position) as the next interpolation
-        // anchor. For large downsampling ratios position can skip past this
-        // block entirely; in that case the next block starts at a positive
-        // fractional offset and no stale frames need to be retained.
+        // Retain the interpolation anchor. With large downsampling ratios the
+        // next target may lie beyond this block; in that case no stale samples
+        // remain and nextSourcePosition tracks the offset into the next block.
         val consumedFrames = floor(position).toInt().coerceIn(0, totalFrames)
         val consumedSamples = consumedFrames * 2
         pending = combined.copyOfRange(consumedSamples, combined.size)
@@ -74,24 +73,24 @@ class StreamingStereoResampler(
     }
 
     /**
-     * Flushes the final source endpoint once. Call when the decoder reaches EOS.
-     * A source position beyond the final input frame correctly emits no sample.
+     * Flushes every output sample whose timestamp is inside the source duration.
+     * The final sample is edge-extended when its interpolation neighbour lies
+     * just beyond EOS, keeping the duration-derived output frame count exact.
      */
     fun finish(): FloatArray {
         val frames = pending.size / 2
-        if (frames == 0 || nextSourcePosition > frames - 1.0) {
+        if (frames == 0 || nextSourcePosition >= frames.toDouble()) {
             reset()
             return FloatArray(0)
         }
 
-        val lastPosition = frames - 1.0
-        val outputFrames = floor((lastPosition - nextSourcePosition) / step).toInt() + 1
+        val outputFrames = ceil((frames - nextSourcePosition) / step).toInt()
         val output = FloatArray(outputFrames * 2)
         var position = nextSourcePosition
         for (frame in 0 until outputFrames) {
             val index = floor(position).toInt().coerceIn(0, frames - 1)
             val nextIndex = (index + 1).coerceAtMost(frames - 1)
-            val fraction = (position - index).toFloat()
+            val fraction = (position - index).toFloat().coerceIn(0f, 1f)
             val left0 = safeSample(pending[index * 2])
             val right0 = safeSample(pending[index * 2 + 1])
             val left1 = safeSample(pending[nextIndex * 2])
