@@ -32,6 +32,15 @@ class BeatGridAnalyzerTest {
     }
 
     @Test
+    fun detectsTrackSpecificTemposAcrossTheSupportedRange() {
+        listOf(45.0, 75.0, 128.0, 200.0).forEach { expectedBpm ->
+            val result = analyzeClicks(bpm = expectedBpm, phaseSeconds = 0.21)
+            assertNotNull("Expected a BPM result for $expectedBpm BPM", result)
+            assertEquals(expectedBpm, result!!.bpm, 1.5)
+        }
+    }
+
+    @Test
     fun waveformPreviewContainsNormalizedPeaks() {
         val result = analyzeClicks(bpm = 120.0, phaseSeconds = 0.17)
         assertNotNull(result)
