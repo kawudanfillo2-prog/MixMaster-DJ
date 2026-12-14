@@ -16,7 +16,8 @@ Kotlin + Jetpack Compose Android project.
 - Dark two-deck Compose interface.
 - Import a local audio file into either deck using Android's document picker.
 - Independent play/pause, seek, temporary cue point and 4-second loop controls.
-- Equal-power crossfader.
+- Equal-power crossfader with independent per-deck channel gain controls.
+- Original MixMaster DJ vector launcher logo and branded Android app label.
 - Actual 128-bin waveform preview from decoded PCM, with beat-grid and downbeat markers for the first analyzed window.
 - Bounded decoder supports both 16-bit integer PCM and 32-bit float PCM output from Android MediaCodec.
 - Live player playhead sampling when SYNC is pressed, avoiding stale UI position values for the initial phase calculation.
