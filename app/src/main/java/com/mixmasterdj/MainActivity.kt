@@ -282,7 +282,7 @@ fun MixMasterApp() {
                     Icon(Icons.Default.Settings, null, tint = Muted)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, analysisStatusA, Blue, playingA, positionA, durationA, waveformA, previewSecondsA, gridA,
+                    DeckPanel("DECK A", titleA, bpmA, bpmA * rateA, rateA, analysisStatusA, Blue, playingA, positionA, durationA, waveformA, previewSecondsA, gridA,
                         onLoad = { activeDeck = 0; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                         onPlay = { if (playerA.isPlaying) playerA.pause() else playerA.play() },
                         onSeek = { playerA.seekTo(it); positionA = it },
@@ -330,8 +330,9 @@ fun MixMasterApp() {
                             gridA = gridA?.copy(bpm = it.toDouble())
                             analysisStatusA = "MANUAL BPM • GRID PHASE RETAINED"
                         },
+                        onPitch = { rateA = it; playerA.setPlaybackSpeed(it); if (activeFollower == DeckSide.A) activeFollower = null },
                         modifier = Modifier.weight(1f))
-                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, analysisStatusB, Red, playingB, positionB, durationB, waveformB, previewSecondsB, gridB,
+                    DeckPanel("DECK B", titleB, bpmB, bpmB * rateB, rateB, analysisStatusB, Red, playingB, positionB, durationB, waveformB, previewSecondsB, gridB,
                         onLoad = { activeDeck = 1; pickAudio.launch(arrayOf("audio/*", "video/*")) },
                         onPlay = { if (playerB.isPlaying) playerB.pause() else playerB.play() },
                         onSeek = { playerB.seekTo(it); positionB = it },
@@ -379,6 +380,7 @@ fun MixMasterApp() {
                             gridB = gridB?.copy(bpm = it.toDouble())
                             analysisStatusB = "MANUAL BPM • GRID PHASE RETAINED"
                         },
+                        onPitch = { rateB = it; playerB.setPlaybackSpeed(it); if (activeFollower == DeckSide.B) activeFollower = null },
                         modifier = Modifier.weight(1f))
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel),
@@ -430,13 +432,13 @@ fun MixMasterApp() {
 
 @Composable
 private fun DeckPanel(
-    label: String, title: String, bpm: Float, effectiveBpm: Float, analysisStatus: String,
+    label: String, title: String, bpm: Float, effectiveBpm: Float, pitchRate: Float, analysisStatus: String,
     accent: Color, playing: Boolean,
     position: Long, duration: Long,
     waveform: List<Float>, analyzedSeconds: Float, beatGrid: BeatGrid?,
     onLoad: () -> Unit, onPlay: () -> Unit, onSeek: (Long) -> Unit,
     onSetCue: () -> Unit, onCue: () -> Unit, loopActive: Boolean, onLoop: () -> Unit,
-    onSync: () -> Unit, onBpm: (Float) -> Unit, modifier: Modifier = Modifier
+    onSync: () -> Unit, onBpm: (Float) -> Unit, onPitch: (Float) -> Unit, modifier: Modifier = Modifier
 ) {
     Card(modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -495,6 +497,9 @@ private fun DeckPanel(
                     )
                 }
             }
+            Text("PITCH / TEMPO FADER  •  %.0f%%".format(pitchRate * 100f), color = Muted, fontSize = 9.sp)
+            Slider(value = pitchRate.coerceIn(0.5f, 2f), onValueChange = onPitch, valueRange = 0.5f..2f,
+                colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
             Text("SOURCE BPM SETUP (MANUAL)", color = Muted, fontSize = 9.sp)
             Slider(value = bpm, onValueChange = onBpm, valueRange = 70f..180f,
                 colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
