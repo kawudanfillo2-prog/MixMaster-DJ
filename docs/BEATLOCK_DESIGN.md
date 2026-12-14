@@ -52,3 +52,9 @@ BEATLOCK is deterministic DSP/control software, not a conversational AI model. I
 - Implemented: symmetric A-follows-B / B-follows-A decision logic, effective BPM ratio, rate-range validation, optional grid phase/bar seek calculation, an initial PCM energy-onset/autocorrelation BPM + beat-phase estimator, and synthetic-click regression tests.
 - Not implemented yet: decoding imported audio files to PCM and connecting the analyzer to the import flow, stronger spectral-flux/tempo-hypothesis handling for complex genres, user-editable/downbeat-correction UI, native pitch-preserving time stretch, shared low-latency PCM mixer, continuous phase-drift correction, and device listening tests.
 - The UI currently uses the manual BPM controls as temporary inputs. Until automatic analysis is integrated, the app can only perform tempo-only sync and must disclose that beat phase is not yet locked.
+
+## Continuous phase-drift correction
+
+After a valid SYNC press, the currently selected follower can be monitored while both decks play and both beat grids remain reliable. The first Android integration samples the two Media3 playheads every 500 ms and applies a small bounded speed trim to the follower (maximum ±2%, targeting correction over eight beats). A positive phase error means the follower is ahead and is slowed; a negative error means it is behind and is gently sped up.
+
+This is a prototype outer loop, not the final professional sync clock. Media3 playhead sampling is not sample-accurate, and the production version should run the controller against a shared Oboe/AAudio output clock with finer time-stretch control. It must be tested for audible flutter, speed pumping and stability before release.
