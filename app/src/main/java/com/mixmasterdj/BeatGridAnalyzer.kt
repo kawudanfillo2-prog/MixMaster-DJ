@@ -72,7 +72,9 @@ object BeatGridAnalyzer {
             scores[lag] = score
             if (score > bestScore) bestScore = score
         }
-        if (!bestScore.isFinite() || bestScore < 0.10) return null
+        // Flat/noisy material can produce small accidental autocorrelation
+        // peaks. Require a clear rhythmic pattern before returning a tempo.
+        if (!bestScore.isFinite() || bestScore < 0.30) return null
 
         val candidateFloor = max(0.14, bestScore * 0.38)
         val peakCandidates = (minLag..maxLag).filter { lag ->
@@ -82,12 +84,11 @@ object BeatGridAnalyzer {
         }
         if (peakCandidates.isEmpty()) return null
 
-        // Choose the strongest multi-feature pulse. On a near tie, prefer the
-        // shorter period (higher BPM); strong kick/bass periodicity can still
-        // make the true lower tempo win over a loud hat subdivision.
-        val selectedLag = peakCandidates.maxWithOrNull(
-            compareBy<Int> { scores[it] }.thenBy { -it }
-        ) ?: return null
+        // Autocorrelation also creates strong peaks at multiples of a beat
+        // period (half-time and bar-time aliases). Choose the shortest credible
+        // pulse in the supported range, but only after low-frequency kick/bass
+        // features have suppressed broadband hi-hat subdivisions.
+        val selectedLag = peakCandidates.minOrNull() ?: return null
         val selectedScore = scores[selectedLag]
         if (!selectedScore.isFinite() || selectedScore <= 0.0) return null
 
