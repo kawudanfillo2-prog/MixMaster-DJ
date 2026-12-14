@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cmath>
 #include <memory>
+#include <mutex>
 
 namespace {
 constexpr int kDecks = 2;
@@ -28,7 +29,11 @@ public:
     }
 
     oboe::Result start() {
-        if (stream_) return oboe::Result::OK;
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (stream_ && !streamError_.load(std::memory_order_acquire)) return oboe::Result::OK;
+        // The previous stream may have closed asynchronously after an audio-route error.
+        if (stream_) stream_.reset();
+        streamError_.store(false, std::memory_order_release);
         oboe::AudioStreamBuilder builder;
         builder.setDirection(oboe::Direction::Output)
             ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
@@ -50,12 +55,14 @@ public:
     }
 
     void stop() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
         if (stream_) {
             stream_->requestStop();
             stream_->close();
             stream_.reset();
         }
         sampleRate_.store(0, std::memory_order_release);
+        streamError_.store(false, std::memory_order_release);
         for (auto& deck : decks_) deck.clear();
     }
 
@@ -167,12 +174,16 @@ public:
 
     void onErrorBeforeClose(oboe::AudioStream*, oboe::Result) override {}
     void onErrorAfterClose(oboe::AudioStream*, oboe::Result) override {
-        stream_.reset();
+        // Do not touch the shared_ptr in the real-time/error callback; the next
+        // serialized start() call will retire this already-closed stream.
+        streamError_.store(true, std::memory_order_release);
         sampleRate_.store(0, std::memory_order_release);
     }
 
 private:
+    std::mutex streamMutex_;
     std::shared_ptr<oboe::AudioStream> stream_;
+    std::atomic<bool> streamError_{false};
     std::array<PcmRing, kDecks> decks_{};
     std::array<mixmaster::EqDeckState, kDecks> eqState_{};
     std::array<std::atomic<float>, kDecks> eqLow_{};
