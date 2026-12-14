@@ -48,7 +48,6 @@ object BeatGridAnalyzer {
             rms[frame] = sqrt(energy / (end - start).coerceAtLeast(1))
         }
 
-        // Positive short-time energy changes form a lightweight onset envelope.
         val onset = DoubleArray(frameCount)
         var previous = rms[0]
         for (i in 1 until frameCount) {
@@ -90,17 +89,10 @@ object BeatGridAnalyzer {
         if (!bestScore.isFinite() || bestScore < 0.12) return null
 
         /*
-         * Half/double-time handling:
-         *
-         * A strong downbeat every two beats can make the half-time lag score
-         * higher than the actual beat period. Consider local autocorrelation
-         * peaks that retain at least 35% of the strongest peak, then prefer the
-         * shortest credible periodic pulse. This only promotes a faster tempo
-         * when there is measurable onset evidence at that faster interval.
-         *
-         * Confidence is the selected candidate's own correlation score. Thus a
-         * weak possible double-time candidate can be shown as a BPM estimate
-         * but will not automatically become a trusted grid.
+         * Half/double-time handling: consider local autocorrelation peaks that
+         * retain at least 35% of the strongest peak, then prefer the shortest
+         * credible periodic pulse. This promotes a faster pulse only when there
+         * is measurable onset evidence at that interval.
          */
         val candidateFloor = max(0.22, bestScore * 0.35)
         val peakCandidates = (minLag..maxLag).filter { lag ->
@@ -116,20 +108,25 @@ object BeatGridAnalyzer {
         val selectedScore = scores[selectedLag]
         if (!selectedScore.isFinite() || selectedScore <= 0.0) return null
 
-        // Sub-frame autocorrelation peak interpolation improves BPM precision.
-        val leftScore = scores.getOrElse(selectedLag - 1) { selectedScore }
-        val rightScore = scores.getOrElse(selectedLag + 1) { selectedScore }
-        val curvature = leftScore - 2.0 * selectedScore + rightScore
-        val interpolation = if (kotlin.math.abs(curvature) > 1e-9) {
-            (0.5 * (leftScore - rightScore) / curvature).coerceIn(-0.5, 0.5)
-        } else {
+        // Parabolic interpolation is only safe when the peak has neighbors on
+        // both sides. At a configured BPM-range boundary, keep the boundary
+        // period exactly; extrapolating past it caused 60 BPM to be rejected.
+        val interpolation = if (selectedLag == minLag || selectedLag == maxLag) {
             0.0
+        } else {
+            val leftScore = scores[selectedLag - 1]
+            val rightScore = scores[selectedLag + 1]
+            val curvature = leftScore - 2.0 * selectedScore + rightScore
+            if (kotlin.math.abs(curvature) > 1e-9) {
+                (0.5 * (leftScore - rightScore) / curvature).coerceIn(-0.5, 0.5)
+            } else {
+                0.0
+            }
         }
         val refinedLag = selectedLag + interpolation
         val bpm = 6000.0 / refinedLag
         if (bpm !in minBpm..maxBpm) return null
 
-        // Estimate beat phase by choosing the strongest repeating onset lane.
         var bestPhase = 0
         var bestPhaseEnergy = Double.NEGATIVE_INFINITY
         for (phase in 0 until selectedLag) {
@@ -145,7 +142,6 @@ object BeatGridAnalyzer {
             }
         }
 
-        // A provisional bar-one marker. A later editor will let DJs nudge it.
         val barLaneEnergy = DoubleArray(beatsPerBar)
         var beatIndex = 0
         var frame = bestPhase
