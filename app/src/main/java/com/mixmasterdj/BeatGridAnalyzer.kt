@@ -28,8 +28,8 @@ object BeatGridAnalyzer {
     fun analyze(
         monoPcm: FloatArray,
         sampleRate: Int,
-        minBpm: Double = 60.0,
-        maxBpm: Double = 180.0,
+        minBpm: Double = 40.0,
+        maxBpm: Double = 240.0,
         beatsPerBar: Int = 4
     ): Result? {
         if (sampleRate < 4_000 || monoPcm.size < sampleRate * 8) return null
