@@ -49,6 +49,6 @@ BEATLOCK is deterministic DSP/control software, not a conversational AI model. I
 
 ## Current implementation status
 
-- Implemented: symmetric A-follows-B / B-follows-A decision logic, effective BPM ratio, rate-range validation, optional grid phase/bar seek calculation, and unit tests for the coordinator.
-- Not implemented yet: real audio-file BPM extraction, real beat-grid generation, native pitch-preserving time stretch, shared low-latency PCM mixer, continuous phase-drift correction, and device listening tests.
+- Implemented: symmetric A-follows-B / B-follows-A decision logic, effective BPM ratio, rate-range validation, optional grid phase/bar seek calculation, an initial PCM energy-onset/autocorrelation BPM + beat-phase estimator, and synthetic-click regression tests.
+- Not implemented yet: decoding imported audio files to PCM and connecting the analyzer to the import flow, stronger spectral-flux/tempo-hypothesis handling for complex genres, user-editable/downbeat-correction UI, native pitch-preserving time stretch, shared low-latency PCM mixer, continuous phase-drift correction, and device listening tests.
 - The UI currently uses the manual BPM controls as temporary inputs. Until automatic analysis is integrated, the app can only perform tempo-only sync and must disclose that beat phase is not yet locked.
