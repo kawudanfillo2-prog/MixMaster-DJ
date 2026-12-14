@@ -73,7 +73,7 @@ object BeatGridAnalyzer {
         }
         if (!bestScore.isFinite() || bestScore < 0.10) return null
 
-        val candidateFloor = max(0.18, bestScore * 0.30)
+        val candidateFloor = max(0.22, bestScore * 0.35)
         val peakCandidates = (minLag..maxLag).filter { lag ->
             val left = if (lag == minLag) Double.NEGATIVE_INFINITY else scores[lag - 1]
             val right = if (lag == maxLag) Double.NEGATIVE_INFINITY else scores[lag + 1]
@@ -81,12 +81,11 @@ object BeatGridAnalyzer {
         }
         if (peakCandidates.isEmpty()) return null
 
-        // Compare a beat candidate with its 2x/4x metrical support. A slower
-        // half-time candidate is penalized when a strong sub-beat exists.
-        val selectedLag = peakCandidates.maxWithOrNull(
-            compareBy<Int> { metricalCandidateScore(it, scores) }
-                .thenByDescending { -it }
-        ) ?: return null
+        // Choose the fastest credible pulse. Slower autocorrelation peaks are
+        // often exact half/quarter-tempo harmonics (e.g. a 160 BPM kick pattern
+        // also correlates strongly at 80 and 40 BPM). The hybrid low-frequency
+        // onset weighting and confidence floor reject most hat-only subdivisions.
+        val selectedLag = peakCandidates.minOrNull() ?: return null
         val selectedScore = scores[selectedLag]
         if (!selectedScore.isFinite() || selectedScore <= 0.0) return null
 
@@ -145,14 +144,6 @@ object BeatGridAnalyzer {
             waveformPeaks = createWaveformPeaks(monoPcm),
             analyzedDurationSeconds = monoPcm.size.toDouble() / sampleRate
         )
-    }
-
-    private fun metricalCandidateScore(lag: Int, scores: DoubleArray): Double {
-        val base = scores[lag]
-        val double = scores.getOrNull(lag * 2)?.coerceAtLeast(0.0) ?: 0.0
-        val quadruple = scores.getOrNull(lag * 4)?.coerceAtLeast(0.0) ?: 0.0
-        val subBeat = scores.getOrNull(lag / 2)?.coerceAtLeast(0.0) ?: 0.0
-        return base + 0.32 * double + 0.12 * quadruple - 0.18 * subBeat
     }
 
     private fun buildHybridOnsetEnvelope(
