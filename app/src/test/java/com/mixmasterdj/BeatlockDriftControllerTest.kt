@@ -83,6 +83,30 @@ class BeatlockDriftControllerTest {
         )
     }
 
+    @Test
+    fun staleBeatGridIsRejectedInsteadOfSteeringAgainstBpmMatch() {
+        assertNull(
+            BeatlockDriftController.correct(
+                leader = deck(120.0, 12.0),
+                follower = deck(120.0, 6.1),
+                leaderGrid = grid(118.0),
+                followerGrid = grid(120.0)
+            )
+        )
+    }
+
+    @Test
+    fun invalidPlaybackPositionIsRejected() {
+        assertNull(
+            BeatlockDriftController.correct(
+                leader = deck(120.0, Double.NaN),
+                follower = deck(120.0, 6.1),
+                leaderGrid = grid(120.0),
+                followerGrid = grid(120.0)
+            )
+        )
+    }
+
     private fun deck(bpm: Double, position: Double, playing: Boolean = true) =
         DeckSyncSnapshot(
             sourceBpm = bpm,
