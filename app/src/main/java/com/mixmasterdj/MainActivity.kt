@@ -471,7 +471,7 @@ private fun DeckPanel(
                     var beatNumber = 0
                     while (beatTime < analyzedSeconds && beatNumber < 512) {
                         if (beatTime >= 0.0) {
-                            val x = (beatTime / analyzedSeconds) * size.width
+                            val x = (beatTime / analyzedSeconds.toDouble()).toFloat() * size.width
                             val isBarBeat = beatNumber % grid.beatsPerBar == 0
                             drawLine(
                                 color = if (isBarBeat) Color.White.copy(alpha = 0.82f) else accent.copy(alpha = 0.38f),
