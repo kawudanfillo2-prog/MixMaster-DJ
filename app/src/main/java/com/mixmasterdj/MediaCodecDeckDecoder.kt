@@ -10,6 +10,11 @@ import java.io.Closeable
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal fun decoderPositionMsToUs(positionMs: Long): Long {
+    require(positionMs >= 0L) { "Position must not be negative" }
+    return Math.multiplyExact(positionMs, 1_000L)
+}
+
 sealed class DeckDecoderEvent {
     data class Ready(val mime: String, val inputSampleRate: Int, val outputSampleRate: Int) : DeckDecoderEvent()
     data class FormatChanged(val sampleRate: Int, val channels: Int, val encoding: String) : DeckDecoderEvent()
@@ -37,6 +42,7 @@ class MediaCodecDeckDecoder(
     private val uri: Uri,
     private val deck: Int,
     private val engine: NativeAudioEngine,
+    private val startPositionMs: Long = 0L,
     private val onEvent: (DeckDecoderEvent) -> Unit = {}
 ) : Closeable {
     private val appContext = context.applicationContext
@@ -47,6 +53,7 @@ class MediaCodecDeckDecoder(
 
     init {
         require(deck in 0..1) { "Deck must be 0 (A) or 1 (B)" }
+        require(startPositionMs >= 0L) { "Start position must not be negative" }
     }
 
     @Synchronized
@@ -134,6 +141,9 @@ class MediaCodecDeckDecoder(
             val trackFormat = selectedFormat
             val mime = requireNotNull(trackFormat.getString(MediaFormat.KEY_MIME))
             extractor.selectTrack(audioTrack)
+            if (startPositionMs > 0L) {
+                extractor.seekTo(decoderPositionMsToUs(startPositionMs), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            }
             codec = MediaCodec.createDecoderByType(mime)
             codec.configure(trackFormat, null, null, 0)
             codec.start()
