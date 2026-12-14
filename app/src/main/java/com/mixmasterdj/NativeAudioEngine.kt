@@ -20,6 +20,7 @@ class NativeAudioEngine : NativePcmQueueSink {
     external fun nativeSampleRate(): Int
     external fun nativeAvailableFrames(deck: Int): Int
     external fun nativeUnderrunFrames(deck: Int): Int
+    external fun nativeConsumedFrames(deck: Int): Long
     external fun nativeSetEq(deck: Int, low: Float, mid: Float, high: Float)
     external fun nativeSetDeckPlaying(deck: Int, playing: Boolean)
     private external fun nativeRequestDeckFlush(deck: Int): Int
@@ -59,6 +60,12 @@ class NativeAudioEngine : NativePcmQueueSink {
     override fun queuedFrames(deck: Int): Int {
         require(deck in 0..1) { "Deck must be 0 (A) or 1 (B)" }
         return nativeAvailableFrames(deck)
+    }
+
+    /** Frames actually consumed by the Oboe callback since the last deck flush. */
+    fun consumedFrames(deck: Int): Long {
+        require(deck in 0..1) { "Deck must be 0 (A) or 1 (B)" }
+        return nativeConsumedFrames(deck).coerceAtLeast(0L)
     }
 
     /** Cumulative callback underflow count for diagnostics, in output frames. */
