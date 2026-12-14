@@ -41,7 +41,7 @@ private val Muted = Color(0xFF9BAAC2)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MixMasterApp() }
+        setContent { MixMasterLaunch() }
     }
 }
 
